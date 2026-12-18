@@ -380,6 +380,10 @@ const firebaseConfig = {
       console.warn("Firebase init failed:", e);
     }
 
+    function pickRandomFirstPlayer() {
+      return Math.random() < 0.5 ? 1 : 2;
+    }
+
     function saveOnlineSession(code, role) {
       try {
         sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ roomCode: code, myRole: role }));
@@ -1336,11 +1340,12 @@ const firebaseConfig = {
       const code = Math.random().toString(36).substring(2, 8).toUpperCase();
       const deck = createShuffledDeck();
       const hand1 = deck.splice(0, 6);
+      const firstPlayer = pickRandomFirstPlayer();
 
       gameState = {
         status: 'waiting',
         turnNumber: 1,
-        currentPlayer: 1,
+        currentPlayer: firstPlayer,
         deck,
         hands: { 1: hand1, 2: [] },
         handCounts: { 1: hand1.length, 2: 0 },
@@ -1352,8 +1357,10 @@ const firebaseConfig = {
         hostUid: currentUser.uid,
         guestUid: null,
         status: 'waiting',
+        firstPlayer,
         turn: 1,
-        currentPlayer: 1,
+        currentPlayer: firstPlayer,
+        movesCount: 0,
         lines: [],
         territories: [],
         deck,
@@ -1426,10 +1433,13 @@ const firebaseConfig = {
         2: p2Cards.length
       };
       const now = Date.now();
+      const startPlayer = (data.firstPlayer === 1 || data.firstPlayer === 2) ? data.firstPlayer : 1;
 
       await updateDoc(roomRef, {
         guestUid: currentUser.uid,
         status: 'playing',
+        currentPlayer: startPlayer,
+        movesCount: data.movesCount ?? 0,
         deck,
         handCounts: nextCounts,
         [`lastSeen.${currentUser.uid}`]: now,
@@ -1534,6 +1544,7 @@ const firebaseConfig = {
         const code = Math.random().toString(36).substring(2, 8).toUpperCase();
         const deck = createShuffledDeck();
         const hand1 = deck.splice(0, 6);
+        const firstPlayer = pickRandomFirstPlayer();
         const now = Date.now();
 
         await runTransaction(db, async (tx) => {
@@ -1551,8 +1562,10 @@ const firebaseConfig = {
             hostUid: myUid,
             guestUid: oppUid,
             status: 'playing',
+            firstPlayer,
             turn: 1,
-            currentPlayer: 1,
+            currentPlayer: firstPlayer,
+            movesCount: 0,
             lines: [],
             territories: [],
             deck,
@@ -1570,7 +1583,7 @@ const firebaseConfig = {
         gameState = {
           status: 'playing',
           turnNumber: 1,
-          currentPlayer: 1,
+          currentPlayer: firstPlayer,
           deck,
           hands: { 1: hand1, 2: [] },
           handCounts: { 1: hand1.length, 2: 0 },
@@ -1647,10 +1660,14 @@ const firebaseConfig = {
           const gained = detectNewTerritories(owner, allLines, currentTerritories);
           const nextTerritories = [...currentTerritories, ...gained];
 
+          const firstPlayer = (roomData.firstPlayer === 1 || roomData.firstPlayer === 2) ? roomData.firstPlayer : 1;
+          const currentMoves = Number(roomData.movesCount ?? currentLines.length);
+          const nextMoves = currentMoves + 1;
+          const isSecondMoverOfRound = owner !== firstPlayer;
           const currentTurn = roomData.turn ?? 1;
           const nextPlayer = owner === 1 ? 2 : 1;
-          const nextTurn = owner === 2 ? currentTurn + 1 : currentTurn;
-          const isFinished = nextTurn > MAX_TURNS;
+          const nextTurn = isSecondMoverOfRound ? currentTurn + 1 : currentTurn;
+          const isFinished = nextMoves >= MAX_TURNS * 2 || nextTurn > MAX_TURNS;
 
           const nextHandCounts = {
             1: roomData.handCounts?.[1] ?? 6,
@@ -1663,6 +1680,7 @@ const firebaseConfig = {
             territories: nextTerritories,
             deck: currentDeck,
             currentPlayer: nextPlayer,
+            movesCount: nextMoves,
             turn: isFinished ? MAX_TURNS : nextTurn,
             status: isFinished ? 'finished' : 'playing',
             handCounts: nextHandCounts,
