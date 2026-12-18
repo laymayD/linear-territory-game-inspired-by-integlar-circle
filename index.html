@@ -141,6 +141,34 @@
       </div>
     </div>
 
+    <!-- ================= 相手切断・通信警告バナー ================= -->
+    <div id="disconnect-banner" class="hidden fixed md:absolute top-12 left-1/2 -translate-x-1/2 z-30 bg-amber-950/95 border border-amber-400/80 text-amber-200 text-xs font-bold px-4 py-2 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
+      <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+      <span id="disconnect-banner-text">相手の応答を待機中...（再接続を確認しています）</span>
+    </div>
+
+    <!-- ================= 相手離脱モーダル ================= -->
+    <div id="opponent-left-overlay" class="hidden fixed md:absolute inset-0 z-40 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-slate-800 border-2 border-amber-500/70 rounded-2xl p-6 sm:p-7 text-center shadow-2xl max-w-md w-full">
+        <div class="text-xs font-bold tracking-widest text-amber-300 uppercase mb-1">OPPONENT DISCONNECTED</div>
+        <h2 id="opponent-left-title" class="text-xl sm:text-2xl font-extrabold mb-2">相手が対戦から離脱しました</h2>
+        <p id="opponent-left-desc" class="text-xs sm:text-sm text-slate-300 mb-5">
+          通信が途絶えたか、相手が画面を閉じました。次の行動を選択してください。
+        </p>
+        <div class="flex flex-col gap-2.5">
+          <button id="btn-finish-by-area" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl transition">
+            現在の面積で終了して結果を見る
+          </button>
+          <button id="btn-rematch-random" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-bold py-2.5 rounded-xl transition">
+            もう一度ランダム対戦
+          </button>
+          <button id="btn-left-back-lobby" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl transition border border-slate-500">
+            ロビーに戻る
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- ================= ゲーム終了オーバーレイ ================= -->
     <div id="gameover-overlay" class="hidden fixed md:absolute inset-0 z-40 bg-slate-900/85 backdrop-blur-sm flex items-center justify-center p-4">
       <div class="bg-slate-800 border-2 border-slate-500 rounded-2xl p-6 sm:p-8 text-center shadow-2xl max-w-md w-full">
@@ -312,6 +340,9 @@
     // 1. グローバル設定・Firebase初期化
     // =========================================================================
     const SESSION_STORAGE_KEY = 'linear_game_session';
+    const HEARTBEAT_INTERVAL_MS = 15000;
+    const WARN_AFTER_MS = 25000;
+    const DISCONNECT_AFTER_MS = 60000;
 
     let db = null;
     let auth = null;
@@ -320,6 +351,11 @@
     let unsubHand = null;
     let unsubMatch = null;
     let activeRoomCodeForSync = '';
+    let heartbeatTimer = null;
+    let disconnectCheckTimer = null;
+    let lastRoomDataForPresence = null;
+    let opponentUidForPresence = '';
+    let opponentLeftDismissed = false;
     let isSubmitting = false;
     let isMatching = false;
 
@@ -1013,7 +1049,111 @@ const firebaseConfig = {
     }
 
     // =========================================================================
-    // 7. オンライン通信処理（rooms + hands/{uid} + matchmaking/{uid} + 復帰）
+    // 7. 相手切断検知（Heartbeat + 経過時間判定 + 再戦導線）
+    // =========================================================================
+    function getOpponentUid(roomData) {
+      if (!roomData || !currentUser) return '';
+      if (roomData.hostUid === currentUser.uid) return roomData.guestUid || '';
+      if (roomData.guestUid === currentUser.uid) return roomData.hostUid || '';
+      return '';
+    }
+
+    async function sendHeartbeat(code) {
+      if (!db || !currentUser || !code || mode !== 'online') return;
+      try {
+        await updateDoc(doc(db, 'rooms', code), {
+          [`lastSeen.${currentUser.uid}`]: Date.now()
+        });
+      } catch (_) {}
+    }
+
+    function sendBestEffortLeave(code) {
+      if (!db || !currentUser || !code || mode !== 'online') return;
+      updateDoc(doc(db, 'rooms', code), {
+        leftBy: currentUser.uid,
+        [`lastSeen.${currentUser.uid}`]: Date.now()
+      }).catch(() => {});
+    }
+
+    function startPresenceMonitors(code) {
+      stopPresenceMonitors();
+      opponentLeftDismissed = false;
+      sendHeartbeat(code);
+
+      heartbeatTimer = setInterval(() => {
+        if (document.visibilityState === 'visible' && mode === 'online' && roomCode === code) {
+          sendHeartbeat(code);
+        }
+      }, HEARTBEAT_INTERVAL_MS);
+
+      disconnectCheckTimer = setInterval(() => {
+        evaluateOpponentPresence();
+      }, 3000);
+    }
+
+    function stopPresenceMonitors() {
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+      if (disconnectCheckTimer) {
+        clearInterval(disconnectCheckTimer);
+        disconnectCheckTimer = null;
+      }
+      lastRoomDataForPresence = null;
+      opponentUidForPresence = '';
+      document.getElementById('disconnect-banner')?.classList.add('hidden');
+      document.getElementById('opponent-left-overlay')?.classList.add('hidden');
+    }
+
+    function evaluateOpponentPresence() {
+      const banner = document.getElementById('disconnect-banner');
+      const bannerText = document.getElementById('disconnect-banner-text');
+      const modal = document.getElementById('opponent-left-overlay');
+      const btnSubmit = document.getElementById('btn-submit-line');
+
+      if (!banner || !modal || mode !== 'online' || !lastRoomDataForPresence) {
+        banner?.classList.add('hidden');
+        modal?.classList.add('hidden');
+        return;
+      }
+
+      const data = lastRoomDataForPresence;
+      if (data.status === 'finished' || data.status === 'waiting') {
+        banner.classList.add('hidden');
+        modal.classList.add('hidden');
+        return;
+      }
+
+      const oppUid = opponentUidForPresence || getOpponentUid(data);
+      const explicitLeft = Boolean(data.leftBy && currentUser && data.leftBy !== currentUser.uid);
+      const isAbandoned = data.status === 'abandoned';
+      const oppLastSeen = oppUid ? Number(data.lastSeen?.[oppUid] || 0) : 0;
+      const elapsed = oppLastSeen > 0 ? Date.now() - oppLastSeen : 0;
+
+      if (isAbandoned || explicitLeft || (oppLastSeen > 0 && elapsed >= DISCONNECT_AFTER_MS)) {
+        banner.classList.add('hidden');
+        if (btnSubmit) btnSubmit.disabled = true;
+        if (!opponentLeftDismissed) {
+          document.getElementById('opponent-left-desc').textContent = explicitLeft
+            ? '相手がルームから退出しました。現在の面積で終了するか、再戦を選択してください。'
+            : '一定時間（60秒）相手の通信が確認できませんでした。';
+          modal.classList.remove('hidden');
+        }
+        return;
+      }
+
+      modal.classList.add('hidden');
+      if (oppLastSeen > 0 && elapsed >= WARN_AFTER_MS) {
+        bannerText.textContent = `相手の応答を待機中...（${Math.floor(elapsed / 1000)}秒更新なし）`;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 8. オンライン通信処理（rooms + hands/{uid} + matchmaking/{uid} + 復帰）
     // =========================================================================
     function showWaitingOverlay(type, code = '') {
       const titleEl = document.getElementById('waiting-title');
@@ -1038,6 +1178,9 @@ const firebaseConfig = {
     }
 
     function applyRoomSnapshotData(data) {
+      lastRoomDataForPresence = data;
+      opponentUidForPresence = getOpponentUid(data);
+
       gameState.status = data.status || 'waiting';
       gameState.turnNumber = data.turn ?? 1;
       gameState.currentPlayer = data.currentPlayer ?? 1;
@@ -1050,6 +1193,7 @@ const firebaseConfig = {
         elWaiting.classList.add('hidden');
       }
       renderAll();
+      evaluateOpponentPresence();
     }
 
     function syncRoomOnce(code) {
@@ -1063,12 +1207,20 @@ const firebaseConfig = {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && mode === 'online' && activeRoomCodeForSync) {
         syncRoomOnce(activeRoomCodeForSync);
+        sendHeartbeat(activeRoomCodeForSync);
       }
     });
 
     window.addEventListener('online', () => {
       if (mode === 'online' && activeRoomCodeForSync) {
         syncRoomOnce(activeRoomCodeForSync);
+        sendHeartbeat(activeRoomCodeForSync);
+      }
+    });
+
+    window.addEventListener('pagehide', () => {
+      if (mode === 'online' && roomCode) {
+        sendBestEffortLeave(roomCode);
       }
     });
 
@@ -1086,6 +1238,7 @@ const firebaseConfig = {
         console.error('Room listener error:', err);
         document.getElementById('lobby-status').textContent = '通信エラーが発生しました。';
       });
+      startPresenceMonitors(code);
     }
 
     async function startOnlineHandSync(code, role, initialCards) {
@@ -1179,7 +1332,9 @@ const firebaseConfig = {
         lines: [],
         territories: [],
         deck,
-        handCounts: { 1: hand1.length, 2: 0 }
+        handCounts: { 1: hand1.length, 2: 0 },
+        lastSeen: { [currentUser.uid]: Date.now() },
+        leftBy: null
       });
 
       await startOnlineHandSync(code, 1, hand1);
@@ -1221,7 +1376,9 @@ const firebaseConfig = {
         guestUid: currentUser.uid,
         status: 'playing',
         deck,
-        handCounts: nextCounts
+        handCounts: nextCounts,
+        [`lastSeen.${currentUser.uid}`]: Date.now(),
+        leftBy: null
       });
 
       roomCode = code;
@@ -1295,6 +1452,7 @@ const firebaseConfig = {
         const code = Math.random().toString(36).substring(2, 8).toUpperCase();
         const deck = createShuffledDeck();
         const hand1 = deck.splice(0, 6);
+        const now = Date.now();
 
         await runTransaction(db, async (tx) => {
           const oppSnap = await tx.get(oppQueueRef);
@@ -1316,7 +1474,9 @@ const firebaseConfig = {
             lines: [],
             territories: [],
             deck,
-            handCounts: { 1: hand1.length, 2: 0 }
+            handCounts: { 1: hand1.length, 2: 0 },
+            lastSeen: { [myUid]: now, [oppUid]: now },
+            leftBy: null
           });
 
           tx.update(oppQueueRef, { status: 'matched', roomCode: code });
@@ -1422,7 +1582,8 @@ const firebaseConfig = {
             currentPlayer: nextPlayer,
             turn: isFinished ? MAX_TURNS : nextTurn,
             status: isFinished ? 'finished' : 'playing',
-            handCounts: nextHandCounts
+            handCounts: nextHandCounts,
+            [`lastSeen.${currentUser.uid}`]: Date.now()
           });
 
           tx.set(handRef, { cards: nextHand });
@@ -1449,6 +1610,7 @@ const firebaseConfig = {
     }
 
     function leaveOnlineRoom() {
+      stopPresenceMonitors();
       if (unsubRoom) {
         unsubRoom();
         unsubRoom = null;
@@ -1465,7 +1627,7 @@ const firebaseConfig = {
     }
 
     // =========================================================================
-    // 8. ボタンイベント・初期化
+    // 9. ボタンイベント・初期化
     // =========================================================================
     document.querySelectorAll('.form-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1540,6 +1702,7 @@ const firebaseConfig = {
         btnSubmit.textContent = originalText;
         if (mode === 'online') {
           renderAll();
+          evaluateOpponentPresence();
         } else {
           btnSubmit.disabled = !isMyTurn();
         }
@@ -1582,6 +1745,39 @@ const firebaseConfig = {
       } catch (_) {}
     });
 
+    document.getElementById('btn-finish-by-area').addEventListener('click', async () => {
+      opponentLeftDismissed = true;
+      document.getElementById('opponent-left-overlay').classList.add('hidden');
+      if (db && roomCode) {
+        await updateDoc(doc(db, 'rooms', roomCode), { status: 'finished' }).catch(() => {});
+      }
+      gameState.status = 'finished';
+      stopPresenceMonitors();
+      renderAll();
+    });
+
+    document.getElementById('btn-rematch-random').addEventListener('click', async () => {
+      const prevCode = roomCode;
+      if (db && prevCode) {
+        await updateDoc(doc(db, 'rooms', prevCode), { status: 'abandoned' }).catch(() => {});
+      }
+      leaveOnlineRoom();
+      await startRandomMatch();
+    });
+
+    document.getElementById('btn-left-back-lobby').addEventListener('click', () => {
+      const prevCode = roomCode;
+      if (db && prevCode) {
+        sendBestEffortLeave(prevCode);
+      }
+      leaveOnlineRoom();
+      mode = 'local';
+      elWaiting.classList.add('hidden');
+      elGameOver.classList.add('hidden');
+      elLobby.classList.remove('hidden');
+      renderAll();
+    });
+
     document.getElementById('btn-local-mode').addEventListener('click', () => {
       leaveOnlineRoom();
       mode = 'local';
@@ -1593,11 +1789,16 @@ const firebaseConfig = {
     });
 
     document.getElementById('btn-back-lobby').addEventListener('click', () => {
+      const prevCode = roomCode;
+      if (db && prevCode && gameState.status !== 'finished') {
+        sendBestEffortLeave(prevCode);
+      }
       leaveOnlineRoom();
       mode = 'local';
       elGameOver.classList.add('hidden');
       elWaiting.classList.add('hidden');
       elLobby.classList.remove('hidden');
+      renderAll();
     });
 
     document.querySelector('.form-btn[data-form="y_ax"]')?.classList.add('ring-2', 'ring-sky-400', 'bg-slate-700');
