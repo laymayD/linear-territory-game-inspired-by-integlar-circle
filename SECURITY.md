@@ -1,22 +1,27 @@
+# セキュリティポリシー (Security Policy)
+
+## 脆弱性の報告方法
+
+このリポジトリでセキュリティ上の問題や脆弱性を発見された場合は、公開 Issue を作成せず、GitHub の **Private vulnerability reporting（非公開の脆弱性報告）** 機能からご報告ください。
+
+### 報告手順
+1. このリポジトリ上部の **Security**（または **Security and quality**）タブを開きます。
+2. **Report a vulnerability** をクリックし、問題の概要・再現手順・影響範囲などを記入して送信してください。
+
+## 対象範囲
+
+本プロジェクトは GitHub Pages 上で公開されている静的 Web ゲームです。Pull Request や公開 Issue に認証情報・API の秘密鍵・本番データベースの機密情報を含めないようご注意ください。
+
 # Security Policy
 
-## Supported Versions
-
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
-
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
-
 ## Reporting a Vulnerability
-Please do not open a public Issue. Report vulnerabilities via the **Security** tab (**Report a vulnerability** / Security Advisories).
 
-Use this section to tell people how to report a vulnerability.
+If you discover a security issue or vulnerability in this repository, please **do not** open a public Issue. Instead, report it privately using GitHub's **Private vulnerability reporting** feature.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+### How to report
+1. Go to the **Security** (or **Security and quality**) tab at the top of this repository.
+2. Click **Report a vulnerability** and submit a description of the issue, steps to reproduce, and potential impact.
+
+## Scope
+
+This project is a static web game hosted on GitHub Pages. Please avoid sharing sensitive credentials, private keys, or production database secrets in public Issues or Pull Requests.
