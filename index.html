@@ -16,6 +16,25 @@
     .font-mono-math {
       font-family: 'JetBrains Mono', monospace;
     }
+    /* 横線の割線を使った自然表記の分数 */
+    .math-frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      line-height: 1.05;
+      margin: 0 0.12em;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .math-frac-num {
+      font-size: 0.76em;
+      padding: 0 0.18em 0.06em;
+      border-bottom: 1.5px solid currentColor;
+    }
+    .math-frac-den {
+      font-size: 0.76em;
+      padding: 0.08em 0.18em 0;
+    }
     /* スマホは縦スクロール対応、PC(md以上)は16:9ステージを中央最大化 */
     .stage-responsive {
       width: 100%;
@@ -152,11 +171,11 @@
                 <ol class="list-decimal pl-5 mt-1 space-y-1">
                   <li>手札から2枚を選び、1枚目を <span class="font-mono-math text-amber-300">a</span>、2枚目を <span class="font-mono-math text-emerald-300">b</span> に割り当てます。</li>
                   <li>次の4つの形から1つを選び、<span class="font-mono-math text-slate-100">±</span> をそれぞれ <span class="font-mono-math text-slate-100">+</span> または <span class="font-mono-math text-slate-100">-</span> に設定して<strong class="text-white">グラフを1本だけ</strong>描きます。
-                    <div class="mt-1 grid grid-cols-2 gap-1 font-mono-math text-xs text-sky-200 bg-slate-900/80 border border-slate-700 rounded-lg p-2">
+                    <div class="mt-1 grid grid-cols-2 gap-1 font-mono-math text-xs text-sky-200 bg-slate-900/80 border border-slate-700 rounded-lg p-2 items-center">
                       <span>y = ±ax ± b</span>
-                      <span>y = ±(1/a)x ± b</span>
+                      <span class="inline-flex items-center">y = ±<span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span>x ± b</span>
                       <span>x = ±ay ± b</span>
-                      <span>x = ±(1/a)y ± b</span>
+                      <span class="inline-flex items-center">x = ±<span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span>y ± b</span>
                     </div>
                   </li>
                   <li>ターン終了時に山札から2枚補充し、手札を6枚に戻します。</li>
@@ -170,7 +189,7 @@
             <ul class="list-disc pl-5 space-y-1 text-slate-300">
               <li><strong class="text-white">1ターン1本のみ</strong>：例として <span class="font-mono-math text-slate-100">y = 2x - 1</span> と <span class="font-mono-math text-slate-100">y = -2x + 1</span> を同時に描くことはできず、どちらか一方のみを選択します。</li>
               <li><strong class="text-white">重複禁止</strong>：自分・相手を問わず、すでに描画済みの直線と同じグラフは描けません。<strong class="text-white">関数の表示が異なっていても、幾何的に同一なグラフの場合は描画できません。</strong></li>
-              <li><strong class="text-white">ゼロ除算の注意</strong>：<span class="font-mono-math text-slate-100">a = 0</span> のときは <span class="font-mono-math text-slate-100">1/a</span> を含む形（<span class="font-mono-math text-slate-100">y = ±(1/a)x ± b</span>、<span class="font-mono-math text-slate-100">x = ±(1/a)y ± b</span>）は選べません。</li>
+              <li><strong class="text-white">ゼロ除算の注意</strong>：<span class="font-mono-math text-slate-100">a = 0</span> のときは <span class="inline-flex items-center align-middle text-slate-100"><span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span></span> を含む形（<span class="inline-flex items-center align-middle text-slate-100">y = ±<span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span>x ± b</span>、<span class="inline-flex items-center align-middle text-slate-100">x = ±<span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span>y ± b</span>）は選べません。</li>
             </ul>
           </section>
 
@@ -365,10 +384,10 @@
 
             <!-- 4つの関数形ボタン -->
             <div class="grid grid-cols-2 gap-1.5">
-              <button data-form="y_ax" class="form-btn text-xs font-mono-math font-bold py-1.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-700 transition">y = ±ax ± b</button>
-              <button data-form="y_inv" class="form-btn text-xs font-mono-math font-bold py-1.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-700 transition">y = ±(1/a)x ± b</button>
-              <button data-form="x_ay" class="form-btn text-xs font-mono-math font-bold py-1.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-700 transition">x = ±ay ± b</button>
-              <button data-form="x_inv" class="form-btn text-xs font-mono-math font-bold py-1.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-700 transition">x = ±(1/a)y ± b</button>
+              <button data-form="y_ax" class="form-btn text-xs font-mono-math font-bold py-1.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-700 transition inline-flex items-center justify-center">y = ±ax ± b</button>
+              <button data-form="y_inv" class="form-btn text-xs font-mono-math font-bold py-1.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-700 transition inline-flex items-center justify-center">y = ±<span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span>x ± b</button>
+              <button data-form="x_ay" class="form-btn text-xs font-mono-math font-bold py-1.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-700 transition inline-flex items-center justify-center">x = ±ay ± b</button>
+              <button data-form="x_inv" class="form-btn text-xs font-mono-math font-bold py-1.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-700 transition inline-flex items-center justify-center">x = ±<span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span>y ± b</button>
             </div>
 
             <!-- ±符号トグル ＆ プレビュー数式 ＆ 確定ボタン -->
@@ -379,7 +398,7 @@
                 <span class="text-[10px] text-emerald-400 font-bold ml-1">b符号</span>
                 <button id="btn-sign-b" class="w-6 h-6 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-mono-math font-bold text-sm leading-none">+</button>
               </div>
-              <div id="equation-preview" class="flex-1 min-w-[120px] bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-center font-mono-math text-xs font-bold text-sky-300 truncate">
+              <div id="equation-preview" class="flex-1 min-w-[120px] bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-center font-mono-math text-xs font-bold text-sky-300 truncate flex items-center justify-center">
                 カード2枚を選択
               </div>
               <button id="btn-submit-line" disabled class="bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-bold px-3.5 py-2 rounded-lg transition shadow whitespace-nowrap">
@@ -393,8 +412,10 @@
             <div id="my-hand-container" class="flex items-end justify-center gap-1.5 sm:gap-2 pt-2 pb-1 flex-wrap">
               <!-- JSで表向きトランプ6枚を描画 -->
             </div>
-            <div class="text-[10px] text-slate-400 text-center">
-              数値変換: A〜10→1〜10 / J→1 / Q・K→0（a=0時は1/a不可）
+            <div class="text-[10px] text-slate-400 text-center flex items-center justify-center gap-1 flex-wrap">
+              <span>数値変換: A〜10→1〜10 / J→1 / Q・K→0（a=0時は</span>
+              <span class="inline-flex items-center align-middle text-slate-200"><span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span></span>
+              <span>不可）</span>
             </div>
           </div>
         </div>
@@ -697,6 +718,10 @@ const firebaseConfig = {
       return a === 0 ? 1 : a;
     }
 
+    function fractionHtml(num, den) {
+      return `<span class="math-frac"><span class="math-frac-num">${num}</span><span class="math-frac-den">${den}</span></span>`;
+    }
+
     function buildNormalizedLine(form, aVal, signA, bVal, signB) {
       const sA = signA === '+' ? 1 : -1;
       const sB = signB === '+' ? 1 : -1;
@@ -705,12 +730,18 @@ const firebaseConfig = {
       if (form === 'y_ax') {
         A = sA * aVal; B = -1; C = sB * bVal;
       } else if (form === 'y_inv') {
-        if (aVal === 0) return { error: 'a=0 のため 1/a は選択できません（ゼロ除算）' };
+        if (aVal === 0) return {
+          error: `a=0 のため ${fractionHtml('1', 'a')} は選択できません（ゼロ除算）`,
+          errorText: 'a=0 のため 1/a は選択できません（ゼロ除算）'
+        };
         A = sA; B = -aVal; C = aVal * (sB * bVal);
       } else if (form === 'x_ay') {
         A = 1; B = -sA * aVal; C = -sB * bVal;
       } else if (form === 'x_inv') {
-        if (aVal === 0) return { error: 'a=0 のため 1/a は選択できません（ゼロ除算）' };
+        if (aVal === 0) return {
+          error: `a=0 のため ${fractionHtml('1', 'a')} は選択できません（ゼロ除算）`,
+          errorText: 'a=0 のため 1/a は選択できません（ゼロ除算）'
+        };
         A = aVal; B = -sA; C = -aVal * (sB * bVal);
       }
 
@@ -725,13 +756,27 @@ const firebaseConfig = {
       if (Object.is(C, -0)) C = 0;
 
       const key = `${A},${B},${C}`;
+      const signAStr = signA === '-' ? '-' : '';
       let label = '';
-      if (form === 'y_ax') label = `y = ${signA === '-' ? '-' : ''}${aVal}x ${signB} ${bVal}`;
-      if (form === 'y_inv') label = `y = ${signA === '-' ? '-' : ''}(1/${aVal})x ${signB} ${bVal}`;
-      if (form === 'x_ay') label = `x = ${signA === '-' ? '-' : ''}${aVal}y ${signB} ${bVal}`;
-      if (form === 'x_inv') label = `x = ${signA === '-' ? '-' : ''}(1/${aVal})y ${signB} ${bVal}`;
+      let labelHtml = '';
+      if (form === 'y_ax') {
+        label = `y = ${signAStr}${aVal}x ${signB} ${bVal}`;
+        labelHtml = label;
+      }
+      if (form === 'y_inv') {
+        label = `y = ${signAStr}(1/${aVal})x ${signB} ${bVal}`;
+        labelHtml = `y = ${signAStr}${fractionHtml('1', aVal)}x ${signB} ${bVal}`;
+      }
+      if (form === 'x_ay') {
+        label = `x = ${signAStr}${aVal}y ${signB} ${bVal}`;
+        labelHtml = label;
+      }
+      if (form === 'x_inv') {
+        label = `x = ${signAStr}(1/${aVal})y ${signB} ${bVal}`;
+        labelHtml = `x = ${signAStr}${fractionHtml('1', aVal)}y ${signB} ${bVal}`;
+      }
 
-      return { A, B, C, key, label };
+      return { A, B, C, key, label, labelHtml };
     }
 
     // =========================================================================
@@ -1087,12 +1132,13 @@ const firebaseConfig = {
       return buildNormalizedLine(selForm, cardNumericValue(cardA.rank), selSignA, cardNumericValue(cardB.rank), selSignB);
     }
 
-    function setWarning(msg) {
+    function setWarning(msg, isHtml = false) {
       if (!msg) {
         elPreviewWarn.classList.add('hidden');
         elPreviewWarn.textContent = '';
       } else {
-        elPreviewWarn.textContent = msg;
+        if (isHtml) elPreviewWarn.innerHTML = msg;
+        else elPreviewWarn.textContent = msg;
         elPreviewWarn.classList.remove('hidden');
       }
     }
@@ -1110,8 +1156,8 @@ const firebaseConfig = {
       }
 
       if (line.error) {
-        setWarning(line.error);
-        elPreview.textContent = line.error;
+        setWarning(line.error, true);
+        elPreview.innerHTML = line.error;
         btnSubmit.disabled = true;
         return;
       }
@@ -1124,7 +1170,7 @@ const firebaseConfig = {
         setWarning('');
         btnSubmit.disabled = isSubmitting || !isMyTurn();
       }
-      elPreview.textContent = line.label;
+      elPreview.innerHTML = line.labelHtml || line.label;
     }
 
     function renderCardElement(card, idx) {
