@@ -681,3 +681,929 @@ const firebaseConfig = {
     const elPreviewWarn = document.getElementById('preview-warning');
 
     function isMyTurn() {
+      if (gameState.status !== 'playing') return false;
+      if (mode === 'local') return true;
+      return gameState.currentPlayer === myRole;
+    }
+
+    function getActiveViewer() {
+      return mode === 'local' ? gameState.currentPlayer : myRole;
+    }
+
+    function resizeCanvas() {
+      const rect = elCanvasWrapper.getBoundingClientRect();
+      const size = Math.floor(Math.min(rect.width, rect.height) - 8);
+      const dpr = window.devicePixelRatio || 1;
+      elCanvas.style.width = `${size}px`;
+      elCanvas.style.height = `${size}px`;
+      elCanvas.width = Math.max(100, Math.floor(size * dpr));
+      elCanvas.height = Math.max(100, Math.floor(size * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawPlane(size);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    function worldToScreen(x, y, size) {
+      const pad = 28;
+      const plot = size - pad * 2;
+      return {
+        sx: pad + ((x + 10) / 20) * plot,
+        sy: pad + ((10 - y) / 20) * plot
+      };
+    }
+
+    function drawSingleLineOnCanvas(line, size, strokeStyle, lineWidth, dashed = false) {
+      const pad = 28;
+      const plot = size - pad * 2;
+      const pts = [];
+      const bounds = [-10, 10];
+      if (Math.abs(line.B) > EPS) {
+        for (const x of bounds) {
+          const y = -(line.A * x + line.C) / line.B;
+          if (y >= -10 - EPS && y <= 10 + EPS) pts.push({ x, y });
+        }
+      }
+      if (Math.abs(line.A) > EPS) {
+        for (const y of bounds) {
+          const x = -(line.B * y + line.C) / line.A;
+          if (x >= -10 - EPS && x <= 10 + EPS) pts.push({ x, y });
+        }
+      }
+      if (pts.length < 2) return;
+      let p1 = pts[0], p2 = pts[1], maxD = 0;
+      for (let i = 0; i < pts.length; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+          const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+          if (d > maxD) { maxD = d; p1 = pts[i]; p2 = pts[j]; }
+        }
+      }
+      const s1 = worldToScreen(p1.x, p1.y, size);
+      const s2 = worldToScreen(p2.x, p2.y, size);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad, pad, plot, plot);
+      ctx.clip();
+      ctx.beginPath();
+      if (dashed) ctx.setLineDash([7, 5]);
+      ctx.moveTo(s1.sx, s1.sy);
+      ctx.lineTo(s2.sx, s2.sy);
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawPlane(size) {
+      if (!size) size = parseFloat(elCanvas.style.width) || 400;
+      const pad = 28;
+      const plot = size - pad * 2;
+
+      ctx.clearRect(0, 0, size, size);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad, pad, plot, plot);
+      ctx.clip();
+      for (const t of gameState.territories) {
+        ctx.beginPath();
+        t.poly.forEach((p, idx) => {
+          const s = worldToScreen(p.x, p.y, size);
+          if (idx === 0) ctx.moveTo(s.sx, s.sy);
+          else ctx.lineTo(s.sx, s.sy);
+        });
+        ctx.closePath();
+        ctx.fillStyle = t.owner === 1 ? 'rgba(239, 68, 68, 0.35)' : 'rgba(59, 130, 246, 0.35)';
+        ctx.fill();
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      for (let i = -10; i <= 10; i++) {
+        const vx = worldToScreen(i, 0, size).sx;
+        const hy = worldToScreen(0, i, size).sy;
+        ctx.beginPath(); ctx.moveTo(vx, pad); ctx.lineTo(vx, pad + plot); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pad, hy); ctx.lineTo(pad + plot, hy); ctx.stroke();
+      }
+
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(pad, pad, plot, plot);
+
+      const ox = worldToScreen(0, 0, size).sx;
+      const oy = worldToScreen(0, 0, size).sy;
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(pad, oy); ctx.lineTo(pad + plot, oy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ox, pad); ctx.lineTo(ox, pad + plot); ctx.stroke();
+
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 10px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      for (let i = -10; i <= 10; i += 2) {
+        if (i === 0) continue;
+        const vx = worldToScreen(i, 0, size).sx;
+        ctx.fillText(String(i), vx, oy + 12);
+      }
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let i = -10; i <= 10; i += 2) {
+        if (i === 0) continue;
+        const hy = worldToScreen(0, i, size).sy;
+        ctx.fillText(String(i), ox - 5, hy);
+      }
+
+      let lastIdxP1 = -1, lastIdxP2 = -1;
+      gameState.lines.forEach((l, idx) => {
+        if (l.owner === 1) lastIdxP1 = idx;
+        else lastIdxP2 = idx;
+      });
+      gameState.lines.forEach((l, idx) => {
+        const isLast = (l.owner === 1 && idx === lastIdxP1) || (l.owner === 2 && idx === lastIdxP2);
+        const color = l.owner === 1
+          ? (isLast ? '#dc2626' : 'rgba(239, 68, 68, 0.35)')
+          : (isLast ? '#2563eb' : 'rgba(59, 130, 246, 0.35)');
+        drawSingleLineOnCanvas(l, size, color, isLast ? 3 : 1.5, false);
+      });
+
+      const preview = getSelectedLinePreview();
+      if (preview && !preview.error) {
+        const owner = getActiveViewer();
+        const previewColor = owner === 1 ? 'rgba(220, 38, 38, 0.75)' : 'rgba(37, 99, 235, 0.75)';
+        drawSingleLineOnCanvas(preview, size, previewColor, 2.5, true);
+      }
+    }
+
+    // =========================================================================
+    // 6. 数式プレビュー・手札描画・スコア更新
+    // =========================================================================
+    function getSelectedLinePreview() {
+      const viewer = getActiveViewer();
+      const hand = gameState.hands[viewer] || [];
+      if (selIdxA === null || selIdxB === null) return null;
+      const cardA = hand[selIdxA];
+      const cardB = hand[selIdxB];
+      if (!cardA || !cardB) return null;
+      return buildNormalizedLine(selForm, cardNumericValue(cardA.rank), selSignA, cardNumericValue(cardB.rank), selSignB);
+    }
+
+    function setWarning(msg) {
+      if (!msg) {
+        elPreviewWarn.classList.add('hidden');
+        elPreviewWarn.textContent = '';
+      } else {
+        elPreviewWarn.textContent = msg;
+        elPreviewWarn.classList.remove('hidden');
+      }
+    }
+
+    function updateEquationPreview() {
+      const elPreview = document.getElementById('equation-preview');
+      const btnSubmit = document.getElementById('btn-submit-line');
+      const line = getSelectedLinePreview();
+
+      if (!line) {
+        setWarning('');
+        elPreview.textContent = 'カード2枚を選択';
+        btnSubmit.disabled = true;
+        return;
+      }
+
+      if (line.error) {
+        setWarning(line.error);
+        elPreview.textContent = line.error;
+        btnSubmit.disabled = true;
+        return;
+      }
+
+      const isDuplicate = gameState.lines.some(l => l.key === line.key);
+      if (isDuplicate) {
+        setWarning('すでに引かれている直線と同一です');
+        btnSubmit.disabled = true;
+      } else {
+        setWarning('');
+        btnSubmit.disabled = isSubmitting || !isMyTurn();
+      }
+      elPreview.textContent = line.label;
+    }
+
+    function renderCardElement(card, idx) {
+      const suitObj = SUITS.find(s => s.id === card.suit) || SUITS[0];
+      const rankLabel = cardRankLabel(card.rank);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+
+      let selClass = '';
+      let badgeHtml = '';
+      if (idx === selIdxA) {
+        selClass = 'selected-a';
+        badgeHtml = '<span class="absolute -top-2 -left-1 bg-amber-500 text-slate-950 text-[10px] font-extrabold px-1.5 rounded">a</span>';
+      } else if (idx === selIdxB) {
+        selClass = 'selected-b';
+        badgeHtml = '<span class="absolute -top-2 -left-1 bg-emerald-500 text-slate-950 text-[10px] font-extrabold px-1.5 rounded">b</span>';
+      }
+
+      btn.className = `playing-card relative w-12 h-18 sm:w-14 sm:h-20 rounded-lg bg-white border-2 border-slate-300 flex flex-col items-center justify-between p-1 sm:p-1.5 shadow ${selClass}`;
+      btn.style.color = suitObj.color;
+      btn.disabled = !isMyTurn();
+      btn.innerHTML = `
+        ${badgeHtml}
+        <span class="text-[11px] sm:text-xs font-extrabold leading-none self-start">${rankLabel}</span>
+        <span class="text-lg sm:text-xl leading-none">${suitObj.sym}</span>
+        <span class="text-[11px] sm:text-xs font-extrabold leading-none self-end rotate-180">${rankLabel}</span>
+      `;
+
+      btn.addEventListener('click', () => {
+        if (!isMyTurn()) return;
+        if (selIdxA === idx) selIdxA = null;
+        else if (selIdxB === idx) selIdxB = null;
+        else if (selIdxA === null) selIdxA = idx;
+        else if (selIdxB === null) selIdxB = idx;
+        else selIdxB = idx;
+        renderAll();
+      });
+
+      return btn;
+    }
+
+    function renderHandsAndHud() {
+      const viewer = getActiveViewer();
+      const opp = viewer === 1 ? 2 : 1;
+
+      document.getElementById('my-color-dot').className = `w-3 h-3 rounded-full shadow ${viewer === 1 ? 'bg-red-500' : 'bg-blue-500'}`;
+      document.getElementById('my-label').textContent = mode === 'online'
+        ? `あなた (P${viewer}: ${viewer === 1 ? '赤' : '青'})`
+        : `操作中 (P${viewer}: ${viewer === 1 ? '赤' : '青'})`;
+
+      document.getElementById('opp-color-dot').className = `w-3 h-3 rounded-full shadow ${opp === 1 ? 'bg-red-500' : 'bg-blue-500'}`;
+      document.getElementById('opp-label').textContent = `相手 (P${opp}: ${opp === 1 ? '赤' : '青'})`;
+
+      const oppCount = mode === 'online'
+        ? (gameState.handCounts?.[opp] ?? (gameState.hands[opp]?.length ?? 0))
+        : (gameState.hands[opp]?.length ?? 0);
+      document.getElementById('opp-hand-count').textContent = `手札: ${oppCount}枚`;
+
+      const oppContainer = document.getElementById('opp-hand-container');
+      oppContainer.innerHTML = '';
+      for (let i = 0; i < oppCount; i++) {
+        const back = document.createElement('div');
+        back.className = 'w-9 h-12 sm:w-10 sm:h-14 rounded-md card-back shadow';
+        oppContainer.appendChild(back);
+      }
+
+      const myContainer = document.getElementById('my-hand-container');
+      myContainer.innerHTML = '';
+      const myHand = gameState.hands[viewer] || [];
+      myHand.forEach((card, idx) => {
+        myContainer.appendChild(renderCardElement(card, idx));
+      });
+
+      document.getElementById('deck-count').textContent = String(gameState.deck.length);
+      document.getElementById('turn-indicator').textContent = `ターン ${gameState.turnNumber} / ${MAX_TURNS}`;
+
+      const turnBadge = document.getElementById('turn-player-badge');
+      if (gameState.status === 'finished') {
+        turnBadge.textContent = '試合終了';
+        turnBadge.className = 'text-[11px] font-bold mt-0.5 text-emerald-400';
+      } else if (mode === 'online' && !isMyTurn()) {
+        turnBadge.textContent = `相手 (P${gameState.currentPlayer}) の手番を待機中...`;
+        turnBadge.className = 'text-[11px] font-bold mt-0.5 text-amber-300';
+      } else {
+        turnBadge.textContent = `P${gameState.currentPlayer} (${gameState.currentPlayer === 1 ? '赤' : '青'}) のターン`;
+        turnBadge.className = `text-[11px] font-bold mt-0.5 ${gameState.currentPlayer === 1 ? 'text-red-400' : 'text-blue-400'}`;
+      }
+
+      const score1 = gameState.territories.filter(t => t.owner === 1).reduce((s, t) => s + t.area, 0);
+      const score2 = gameState.territories.filter(t => t.owner === 2).reduce((s, t) => s + t.area, 0);
+      document.getElementById('score-p1').textContent = score1.toFixed(2);
+      document.getElementById('score-p2').textContent = score2.toFixed(2);
+
+      const badgeMode = document.getElementById('badge-mode');
+      const badgeRoom = document.getElementById('badge-room');
+      if (mode === 'online') {
+        badgeMode.textContent = 'ONLINE';
+        badgeRoom.textContent = `ROOM: ${roomCode || '------'}`;
+        badgeRoom.classList.remove('hidden');
+      } else {
+        badgeMode.textContent = 'LOCAL';
+        badgeRoom.classList.add('hidden');
+      }
+
+      if (gameState.status === 'finished') {
+        document.getElementById('final-score-p1').textContent = score1.toFixed(2);
+        document.getElementById('final-score-p2').textContent = score2.toFixed(2);
+        const winnerTitle = document.getElementById('winner-title');
+        if (Math.abs(score1 - score2) < 1e-4) winnerTitle.textContent = '引き分け！';
+        else winnerTitle.textContent = score1 > score2 ? 'P1 (赤) の勝利！' : 'P2 (青) の勝利！';
+        elGameOver.classList.remove('hidden');
+      } else {
+        elGameOver.classList.add('hidden');
+      }
+
+      updateEquationPreview();
+    }
+
+    function renderAll() {
+      renderHandsAndHud();
+      resizeCanvas();
+    }
+
+    // =========================================================================
+    // 7. オンライン通信処理（rooms + hands/{uid} + matchmaking/{uid} + 復帰）
+    // =========================================================================
+    function showWaitingOverlay(type, code = '') {
+      const titleEl = document.getElementById('waiting-title');
+      const descEl = document.getElementById('waiting-desc');
+      const codeBoxEl = document.getElementById('room-code-box');
+      const pulseEl = document.getElementById('waiting-pulse');
+
+      if (type === 'matchmaking') {
+        titleEl.textContent = 'ランダム対戦相手を検索中...';
+        descEl.textContent = '待機中のプレイヤーが見つかると自動で対局が始まります。';
+        codeBoxEl.classList.add('hidden');
+        pulseEl.textContent = 'マッチング待機中...';
+      } else {
+        titleEl.textContent = '対戦相手の参加を待っています...';
+        descEl.textContent = '以下のルームコードを相手に共有してください';
+        document.getElementById('display-room-code').textContent = code;
+        codeBoxEl.classList.remove('hidden');
+        pulseEl.textContent = '相手が参加すると自動でゲームが開始されます';
+      }
+      elLobby.classList.add('hidden');
+      elWaiting.classList.remove('hidden');
+    }
+
+    function applyRoomSnapshotData(data) {
+      gameState.status = data.status || 'waiting';
+      gameState.turnNumber = data.turn ?? 1;
+      gameState.currentPlayer = data.currentPlayer ?? 1;
+      gameState.lines = Array.isArray(data.lines) ? data.lines : [];
+      gameState.territories = Array.isArray(data.territories) ? data.territories : [];
+      gameState.deck = Array.isArray(data.deck) ? data.deck : [];
+      gameState.handCounts = data.handCounts || { 1: 6, 2: 6 };
+
+      if (data.status === 'playing') {
+        elWaiting.classList.add('hidden');
+      }
+      renderAll();
+    }
+
+    function syncRoomOnce(code) {
+      if (!db || !code) return;
+      getDoc(doc(db, 'rooms', code)).then((snap) => {
+        if (!snap.exists()) return;
+        applyRoomSnapshotData(snap.data());
+      }).catch(() => {});
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && mode === 'online' && activeRoomCodeForSync) {
+        syncRoomOnce(activeRoomCodeForSync);
+      }
+    });
+
+    window.addEventListener('online', () => {
+      if (mode === 'online' && activeRoomCodeForSync) {
+        syncRoomOnce(activeRoomCodeForSync);
+      }
+    });
+
+    function attachRoomListener(code) {
+      activeRoomCodeForSync = code;
+      if (unsubRoom) {
+        unsubRoom();
+        unsubRoom = null;
+      }
+      const roomRef = doc(db, 'rooms', code);
+      unsubRoom = onSnapshot(roomRef, (snap) => {
+        if (!snap.exists()) return;
+        applyRoomSnapshotData(snap.data());
+      }, (err) => {
+        console.error('Room listener error:', err);
+        document.getElementById('lobby-status').textContent = '通信エラーが発生しました。';
+      });
+    }
+
+    async function startOnlineHandSync(code, role, initialCards) {
+      myRole = role;
+      roomCode = code;
+      saveOnlineSession(code, role);
+      if (Array.isArray(initialCards)) {
+        gameState.hands[role] = initialCards;
+        await saveMyHand(code, initialCards);
+      }
+      watchMyHand(code, (cards) => {
+        gameState.hands[role] = cards;
+        renderAll();
+      });
+    }
+
+    async function restoreOnlineSessionIfAny() {
+      const saved = readOnlineSession();
+      if (!saved || !db) return;
+
+      const ok = await ensureAuth();
+      if (!ok || !currentUser) return;
+
+      try {
+        const roomRef = doc(db, 'rooms', saved.roomCode);
+        const snap = await getDoc(roomRef);
+        if (!snap.exists()) {
+          clearOnlineSession();
+          return;
+        }
+        const data = snap.data();
+        const isParticipant = data.hostUid === currentUser.uid || data.guestUid === currentUser.uid;
+        if (!isParticipant) {
+          clearOnlineSession();
+          return;
+        }
+
+        mode = 'online';
+        myRole = saved.myRole;
+        roomCode = saved.roomCode;
+        applyRoomSnapshotData(data);
+
+        const handSnap = await getDoc(doc(db, 'rooms', roomCode, 'hands', currentUser.uid));
+        if (handSnap.exists() && Array.isArray(handSnap.data().cards)) {
+          gameState.hands[myRole] = handSnap.data().cards;
+        }
+        await startOnlineHandSync(roomCode, myRole, null);
+        attachRoomListener(roomCode);
+
+        if (data.status === 'waiting' && myRole === 1) {
+          showWaitingOverlay('room', roomCode);
+        } else {
+          elWaiting.classList.add('hidden');
+          elLobby.classList.add('hidden');
+        }
+        renderAll();
+      } catch (e) {
+        console.warn('Session restore failed:', e);
+      }
+    }
+
+    async function createOnlineRoom() {
+      const statusEl = document.getElementById('lobby-status');
+      const ok = await ensureAuth();
+      if (!ok || !db || !currentUser) {
+        statusEl.textContent = 'ログインに失敗しました。Firebase設定と匿名認証を確認してください。';
+        return false;
+      }
+
+      const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+      const deck = createShuffledDeck();
+      const hand1 = deck.splice(0, 6);
+
+      gameState = {
+        status: 'waiting',
+        turnNumber: 1,
+        currentPlayer: 1,
+        deck,
+        hands: { 1: hand1, 2: [] },
+        handCounts: { 1: hand1.length, 2: 0 },
+        lines: [],
+        territories: []
+      };
+
+      await setDoc(doc(db, 'rooms', code), {
+        hostUid: currentUser.uid,
+        guestUid: null,
+        status: 'waiting',
+        turn: 1,
+        currentPlayer: 1,
+        lines: [],
+        territories: [],
+        deck,
+        handCounts: { 1: hand1.length, 2: 0 }
+      });
+
+      await startOnlineHandSync(code, 1, hand1);
+      attachRoomListener(code);
+      showWaitingOverlay('room', code);
+      renderAll();
+      return true;
+    }
+
+    async function joinOnlineRoom(code) {
+      const statusEl = document.getElementById('lobby-status');
+      const ok = await ensureAuth();
+      if (!ok || !db || !currentUser) {
+        statusEl.textContent = 'ログインに失敗しました。Firebase設定と匿名認証を確認してください。';
+        return false;
+      }
+
+      const roomRef = doc(db, 'rooms', code);
+      const snap = await getDoc(roomRef);
+      if (!snap.exists()) {
+        statusEl.textContent = '指定されたルームが見つかりません。';
+        return false;
+      }
+
+      const data = snap.data();
+      if (data.guestUid && data.guestUid !== currentUser.uid) {
+        statusEl.textContent = 'このルームはすでに満員です。';
+        return false;
+      }
+
+      const deck = Array.isArray(data.deck) ? [...data.deck] : createShuffledDeck();
+      const p2Cards = deck.splice(0, 6);
+      const nextCounts = {
+        1: data.handCounts?.[1] ?? 6,
+        2: p2Cards.length
+      };
+
+      await updateDoc(roomRef, {
+        guestUid: currentUser.uid,
+        status: 'playing',
+        deck,
+        handCounts: nextCounts
+      });
+
+      roomCode = code;
+      myRole = 2;
+      gameState.handCounts = nextCounts;
+      await startOnlineHandSync(code, 2, p2Cards);
+      attachRoomListener(code);
+      renderAll();
+      return true;
+    }
+
+    async function startRandomMatch() {
+      const statusEl = document.getElementById('lobby-status');
+      const ok = await ensureAuth();
+      if (!ok || !db || !currentUser) {
+        statusEl.textContent = 'ログインに失敗しました。Firebase設定と匿名認証を確認してください。';
+        return;
+      }
+
+      if (isMatching) return;
+      isMatching = true;
+      mode = 'online';
+      showWaitingOverlay('matchmaking');
+
+      const myUid = currentUser.uid;
+      const myQueueRef = doc(db, 'matchmaking', myUid);
+
+      await setDoc(myQueueRef, {
+        uid: myUid,
+        status: 'waiting',
+        roomCode: null,
+        updatedAt: Date.now()
+      });
+
+      stopMatchListener();
+      unsubMatch = onSnapshot(myQueueRef, async (snap) => {
+        if (!isMatching || !snap.exists()) return;
+        const data = snap.data();
+        if (data.status === 'matched' && data.roomCode) {
+          isMatching = false;
+          stopMatchListener();
+          const joined = await joinOnlineRoom(data.roomCode);
+          await deleteDoc(myQueueRef).catch(() => {});
+          if (joined) {
+            elWaiting.classList.add('hidden');
+          } else {
+            clearOnlineSession();
+            mode = 'local';
+            elWaiting.classList.add('hidden');
+            elLobby.classList.remove('hidden');
+          }
+        }
+      });
+
+      try {
+        const q = query(
+          collection(db, 'matchmaking'),
+          where('status', '==', 'waiting'),
+          limit(10)
+        );
+        const snap = await getDocs(q);
+        const candidate = snap.docs.find(d => d.id !== myUid);
+
+        if (!candidate) {
+          statusEl.textContent = 'ランダム対戦相手を検索中...';
+          return;
+        }
+
+        const oppUid = candidate.id;
+        const oppQueueRef = doc(db, 'matchmaking', oppUid);
+        const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+        const deck = createShuffledDeck();
+        const hand1 = deck.splice(0, 6);
+
+        await runTransaction(db, async (tx) => {
+          const oppSnap = await tx.get(oppQueueRef);
+          const mySnap = await tx.get(myQueueRef);
+          if (!oppSnap.exists() || oppSnap.data().status !== 'waiting') {
+            throw new Error('OPP_TAKEN');
+          }
+          if (!mySnap.exists() || mySnap.data().status !== 'waiting') {
+            throw new Error('SELF_CANCELLED');
+          }
+
+          const roomRef = doc(db, 'rooms', code);
+          tx.set(roomRef, {
+            hostUid: myUid,
+            guestUid: oppUid,
+            status: 'playing',
+            turn: 1,
+            currentPlayer: 1,
+            lines: [],
+            territories: [],
+            deck,
+            handCounts: { 1: hand1.length, 2: 0 }
+          });
+
+          tx.update(oppQueueRef, { status: 'matched', roomCode: code });
+          tx.update(myQueueRef, { status: 'matched', roomCode: code });
+        });
+
+        isMatching = false;
+        stopMatchListener();
+        gameState = {
+          status: 'playing',
+          turnNumber: 1,
+          currentPlayer: 1,
+          deck,
+          hands: { 1: hand1, 2: [] },
+          handCounts: { 1: hand1.length, 2: 0 },
+          lines: [],
+          territories: []
+        };
+        await startOnlineHandSync(code, 1, hand1);
+        attachRoomListener(code);
+        await deleteDoc(myQueueRef).catch(() => {});
+        elWaiting.classList.add('hidden');
+        renderAll();
+      } catch (_) {
+        statusEl.textContent = '別のマッチングと競合しました。そのまま待機中...';
+      }
+    }
+
+    async function cancelWaiting() {
+      const wasMatching = isMatching;
+      isMatching = false;
+      stopMatchListener();
+      if (wasMatching && db && currentUser) {
+        await deleteDoc(doc(db, 'matchmaking', currentUser.uid)).catch(() => {});
+      }
+      leaveOnlineRoom();
+      mode = 'local';
+      elWaiting.classList.add('hidden');
+      elLobby.classList.remove('hidden');
+      document.getElementById('lobby-status').textContent = wasMatching ? 'ランダム対戦をキャンセルしました。' : '';
+    }
+
+    async function commitOnlineTurn(newLine, usedIndices) {
+      if (!db || !roomCode || !currentUser || !isMyTurn()) return false;
+
+      const owner = myRole;
+      const roomRef = doc(db, 'rooms', roomCode);
+      const handRef = doc(db, 'rooms', roomCode, 'hands', currentUser.uid);
+
+      const localHand = Array.isArray(gameState.hands[owner]) ? gameState.hands[owner] : [];
+      const usedSet = new Set(usedIndices);
+      const remainingLocalHand = localHand.filter((_, idx) => !usedSet.has(idx));
+
+      try {
+        let nextHandForSave = null;
+
+        await runTransaction(db, async (tx) => {
+          const roomSnap = await tx.get(roomRef);
+          if (!roomSnap.exists()) throw new Error('ROOM_NOT_FOUND');
+
+          const roomData = roomSnap.data();
+          if (roomData.status !== 'playing') throw new Error('GAME_NOT_PLAYING');
+          if (roomData.currentPlayer !== owner) throw new Error('NOT_YOUR_TURN');
+          const expectedUid = owner === 1 ? roomData.hostUid : roomData.guestUid;
+          if (expectedUid !== currentUser.uid) throw new Error('UNAUTHORIZED_PLAYER');
+
+          const currentLines = Array.isArray(roomData.lines) ? roomData.lines : [];
+          if (currentLines.some((l) => l.key === newLine.key)) throw new Error('DUPLICATE_LINE');
+
+          const currentDeck = Array.isArray(roomData.deck) ? [...roomData.deck] : [];
+
+          const handSnap = await tx.get(handRef);
+          const serverHand = handSnap.exists() && Array.isArray(handSnap.data().cards)
+            ? handSnap.data().cards
+            : remainingLocalHand;
+
+          const nextHand = serverHand.filter((_, idx) => !usedSet.has(idx));
+          while (nextHand.length < 6 && currentDeck.length > 0) {
+            nextHand.push(currentDeck.shift());
+          }
+          nextHandForSave = nextHand;
+
+          const allLines = [...currentLines, newLine];
+          const currentTerritories = Array.isArray(roomData.territories) ? roomData.territories : [];
+          const gained = detectNewTerritories(owner, allLines, currentTerritories);
+          const nextTerritories = [...currentTerritories, ...gained];
+
+          const currentTurn = roomData.turn ?? 1;
+          const nextPlayer = owner === 1 ? 2 : 1;
+          const nextTurn = owner === 2 ? currentTurn + 1 : currentTurn;
+          const isFinished = nextTurn > MAX_TURNS;
+
+          const nextHandCounts = {
+            1: roomData.handCounts?.[1] ?? 6,
+            2: roomData.handCounts?.[2] ?? 6,
+            [owner]: nextHand.length
+          };
+
+          tx.update(roomRef, {
+            lines: allLines,
+            territories: nextTerritories,
+            deck: currentDeck,
+            currentPlayer: nextPlayer,
+            turn: isFinished ? MAX_TURNS : nextTurn,
+            status: isFinished ? 'finished' : 'playing',
+            handCounts: nextHandCounts
+          });
+
+          tx.set(handRef, { cards: nextHand });
+        });
+
+        if (nextHandForSave) {
+          gameState.hands[owner] = nextHandForSave;
+        }
+        selIdxA = null;
+        selIdxB = null;
+        setWarning('');
+        return true;
+      } catch (err) {
+        const messages = {
+          NOT_YOUR_TURN: '手番が更新されました。相手の確定を反映しています。',
+          DUPLICATE_LINE: '直前に相手と同じ直線が確定されました。別の式を選んでください。',
+          GAME_NOT_PLAYING: '対局が終了しているか、まだ開始されていません。',
+          UNAUTHORIZED_PLAYER: 'このルームの参加者ではありません。'
+        };
+        setWarning(messages[err.message] || 'ターン確定の競合が発生しました。再試行してください。');
+        console.warn('commitOnlineTurn transaction aborted:', err);
+        return false;
+      }
+    }
+
+    function leaveOnlineRoom() {
+      if (unsubRoom) {
+        unsubRoom();
+        unsubRoom = null;
+      }
+      stopHandListener();
+      stopMatchListener();
+      clearOnlineSession();
+      activeRoomCodeForSync = '';
+      isSubmitting = false;
+      isMatching = false;
+      roomCode = '';
+      selIdxA = null;
+      selIdxB = null;
+    }
+
+    // =========================================================================
+    // 8. ボタンイベント・初期化
+    // =========================================================================
+    document.querySelectorAll('.form-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selForm = btn.dataset.form;
+        document.querySelectorAll('.form-btn').forEach(b => b.classList.remove('ring-2', 'ring-sky-400', 'bg-slate-700'));
+        btn.classList.add('ring-2', 'ring-sky-400', 'bg-slate-700');
+        updateEquationPreview();
+        drawPlane();
+      });
+    });
+
+    document.getElementById('btn-sign-a').addEventListener('click', (e) => {
+      selSignA = selSignA === '+' ? '-' : '+';
+      e.currentTarget.textContent = selSignA;
+      updateEquationPreview();
+      drawPlane();
+    });
+
+    document.getElementById('btn-sign-b').addEventListener('click', (e) => {
+      selSignB = selSignB === '+' ? '-' : '+';
+      e.currentTarget.textContent = selSignB;
+      updateEquationPreview();
+      drawPlane();
+    });
+
+    document.getElementById('btn-clear-sel').addEventListener('click', () => {
+      selIdxA = null;
+      selIdxB = null;
+      renderAll();
+    });
+
+    document.getElementById('btn-submit-line').addEventListener('click', async () => {
+      if (isSubmitting || !isMyTurn() || selIdxA === null || selIdxB === null) return;
+      const line = getSelectedLinePreview();
+      if (!line || line.error) return;
+      if (gameState.lines.some(l => l.key === line.key)) return;
+
+      const btnSubmit = document.getElementById('btn-submit-line');
+      const owner = getActiveViewer();
+      const newLine = { owner, ...line };
+      const usedIndices = [selIdxA, selIdxB];
+
+      isSubmitting = true;
+      btnSubmit.disabled = true;
+      const originalText = btnSubmit.textContent;
+      btnSubmit.textContent = '送信中...';
+
+      try {
+        if (mode === 'online') {
+          await commitOnlineTurn(newLine, usedIndices);
+        } else {
+          const allLines = [...gameState.lines, newLine];
+          const gained = detectNewTerritories(owner, allLines, gameState.territories);
+          gameState.lines = allLines;
+          gameState.territories = [...gameState.territories, ...gained];
+          gameState.hands[owner] = gameState.hands[owner].filter((_, idx) => !usedIndices.includes(idx));
+          while (gameState.hands[owner].length < 6 && gameState.deck.length > 0) {
+            gameState.hands[owner].push(gameState.deck.shift());
+          }
+
+          if (owner === 2) {
+            if (gameState.turnNumber >= MAX_TURNS) gameState.status = 'finished';
+            else gameState.turnNumber += 1;
+          }
+          gameState.currentPlayer = owner === 1 ? 2 : 1;
+          selIdxA = null;
+          selIdxB = null;
+          renderAll();
+        }
+      } finally {
+        isSubmitting = false;
+        btnSubmit.textContent = originalText;
+        if (mode === 'online') {
+          renderAll();
+        } else {
+          btnSubmit.disabled = !isMyTurn();
+        }
+      }
+    });
+
+    document.getElementById('btn-create-room').addEventListener('click', async () => {
+      mode = 'online';
+      const ok = await createOnlineRoom();
+      if (!ok) {
+        clearOnlineSession();
+        mode = 'local';
+      }
+    });
+
+    document.getElementById('btn-random-match').addEventListener('click', startRandomMatch);
+
+    document.getElementById('btn-cancel-waiting').addEventListener('click', cancelWaiting);
+
+    document.getElementById('btn-join-room').addEventListener('click', async () => {
+      const code = document.getElementById('input-room-code').value.trim().toUpperCase();
+      if (!code) {
+        document.getElementById('lobby-status').textContent = 'ルームコードを入力してください。';
+        return;
+      }
+      mode = 'online';
+      const ok = await joinOnlineRoom(code);
+      if (!ok) {
+        clearOnlineSession();
+        mode = 'local';
+        return;
+      }
+      elLobby.classList.add('hidden');
+    });
+
+    document.getElementById('btn-copy-code').addEventListener('click', async () => {
+      if (!roomCode) return;
+      try {
+        await navigator.clipboard.writeText(roomCode);
+      } catch (_) {}
+    });
+
+    document.getElementById('btn-local-mode').addEventListener('click', () => {
+      leaveOnlineRoom();
+      mode = 'local';
+      myRole = 1;
+      gameState = initNewGameState();
+      elLobby.classList.add('hidden');
+      elWaiting.classList.add('hidden');
+      renderAll();
+    });
+
+    document.getElementById('btn-back-lobby').addEventListener('click', () => {
+      leaveOnlineRoom();
+      mode = 'local';
+      elGameOver.classList.add('hidden');
+      elWaiting.classList.add('hidden');
+      elLobby.classList.remove('hidden');
+    });
+
+    document.querySelector('.form-btn[data-form="y_ax"]')?.classList.add('ring-2', 'ring-sky-400', 'bg-slate-700');
+    gameState = initNewGameState();
+    renderAll();
+    restoreOnlineSessionIfAny();
+  </script>
+</body>
+</html>
