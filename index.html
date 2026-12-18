@@ -204,12 +204,19 @@
             <span class="flex items-center gap-1"><span class="w-3 h-1 bg-red-500 rounded inline-block"></span>P1</span>
             <span class="flex items-center gap-1"><span class="w-3 h-1 bg-blue-500 rounded inline-block"></span>P2</span>
             <span class="text-slate-500">[-10, 10]</span>
+            <button id="btn-toggle-sound" type="button" aria-pressed="false"
+              class="text-[11px] font-bold px-2 py-0.5 rounded border border-emerald-500/60 bg-emerald-950/70 text-emerald-300 hover:bg-emerald-900/80 transition whitespace-nowrap">
+              通知音 ON
+            </button>
           </div>
         </div>
 
         <!-- キャンバスラッパー（正方形維持） -->
         <div id="canvas-wrapper" class="flex-1 w-full flex items-center justify-center relative overflow-hidden">
           <canvas id="plane-canvas" class="rounded-lg shadow-inner bg-white cursor-crosshair"></canvas>
+          <!-- ターン通知トースト -->
+          <div id="order-toast" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full text-xs font-extrabold shadow-xl border pointer-events-none whitespace-nowrap transition-opacity">
+          </div>
           <!-- グラフ上のエラー警告トースト -->
           <div id="preview-warning" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 bg-red-600/95 text-white text-xs font-bold px-4 py-1.5 rounded-full shadow-lg border border-red-300 pointer-events-none whitespace-nowrap">
           </div>
@@ -340,6 +347,7 @@
     // 1. グローバル設定・Firebase初期化
     // =========================================================================
     const SESSION_STORAGE_KEY = 'linear_game_session';
+    const SOUND_STORAGE_KEY = 'linear_game_sound_enabled';
     const HEARTBEAT_INTERVAL_MS = 15000;
     const WARN_AFTER_MS = 15000;
     const DISCONNECT_AFTER_MS = 35000;
@@ -360,6 +368,10 @@
     let opponentLeftDismissed = false;
     let isSubmitting = false;
     let isMatching = false;
+    let lastAnnouncedTurnKey = '';
+    let orderToastTimer = null;
+    let audioCtx = null;
+    let soundEnabled = loadSoundEnabled();
 
     // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
@@ -380,8 +392,84 @@ const firebaseConfig = {
       console.warn("Firebase init failed:", e);
     }
 
+    function loadSoundEnabled() {
+      try {
+        const raw = localStorage.getItem(SOUND_STORAGE_KEY);
+        if (raw === null) return true;
+        return raw === 'true';
+      } catch (_) {
+        return true;
+      }
+    }
+
+    function saveSoundEnabled(enabled) {
+      try {
+        localStorage.setItem(SOUND_STORAGE_KEY, String(enabled));
+      } catch (_) {}
+    }
+
+    function updateSoundButtonUI() {
+      const btn = document.getElementById('btn-toggle-sound');
+      if (!btn) return;
+      btn.setAttribute('aria-pressed', String(!soundEnabled));
+      if (soundEnabled) {
+        btn.textContent = '通知音 ON';
+        btn.className = 'text-[11px] font-bold px-2 py-0.5 rounded border border-emerald-500/60 bg-emerald-950/70 text-emerald-300 hover:bg-emerald-900/80 transition whitespace-nowrap';
+      } else {
+        btn.textContent = 'ミュート中';
+        btn.className = 'text-[11px] font-bold px-2 py-0.5 rounded border border-slate-600 bg-slate-800 text-slate-400 hover:bg-slate-700 transition whitespace-nowrap';
+      }
+    }
+
     function pickRandomFirstPlayer() {
       return Math.random() < 0.5 ? 1 : 2;
+    }
+
+    function playTurnChime(force = false) {
+      if (!force && !soundEnabled) return;
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!audioCtx) audioCtx = new AudioContextClass();
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        const now = audioCtx.currentTime;
+        const notes = [
+          { freq: 659.25, start: 0, dur: 0.11 },     // E5
+          { freq: 880.00, start: 0.11, dur: 0.18 }    // A5
+        ];
+        notes.forEach(({ freq, start, dur }) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + start);
+          gain.gain.setValueAtTime(0.0001, now + start);
+          gain.gain.exponentialRampToValueAtTime(0.12, now + start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + start);
+          osc.stop(now + start + dur + 0.02);
+        });
+      } catch (_) {}
+    }
+
+    function showOrderToast(text, isMyTurnNow) {
+      const toast = document.getElementById('order-toast');
+      if (!toast) return;
+      if (orderToastTimer) clearTimeout(orderToastTimer);
+      toast.textContent = text;
+      toast.className = `absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full text-xs font-extrabold shadow-xl border pointer-events-none whitespace-nowrap transition-opacity ${
+        isMyTurnNow
+          ? 'bg-emerald-500/95 text-slate-950 border-emerald-200'
+          : 'bg-slate-800/95 text-amber-200 border-amber-400/70'
+      }`;
+      toast.classList.remove('hidden');
+      orderToastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2500);
     }
 
     function saveOnlineSession(code, role) {
@@ -696,6 +784,7 @@ const firebaseConfig = {
 
     let gameState = {
       status: 'playing',
+      firstPlayer: 1,
       turnNumber: 1,
       currentPlayer: 1,
       deck: [],
@@ -717,6 +806,7 @@ const firebaseConfig = {
       const hand2 = deck.splice(0, 6);
       return {
         status: 'playing',
+        firstPlayer: 1,
         turnNumber: 1,
         currentPlayer: 1,
         deck,
@@ -1027,9 +1117,14 @@ const firebaseConfig = {
       if (gameState.status === 'finished') {
         turnBadge.textContent = '試合終了';
         turnBadge.className = 'text-[11px] font-bold mt-0.5 text-emerald-400';
-      } else if (mode === 'online' && !isMyTurn()) {
-        turnBadge.textContent = `相手 (P${gameState.currentPlayer}) の手番を待機中...`;
-        turnBadge.className = 'text-[11px] font-bold mt-0.5 text-amber-300';
+      } else if (mode === 'online') {
+        if (isMyTurn()) {
+          turnBadge.textContent = 'あなたのターンです';
+          turnBadge.className = 'text-[11px] font-bold mt-0.5 text-emerald-400';
+        } else {
+          turnBadge.textContent = '相手のターンです';
+          turnBadge.className = 'text-[11px] font-bold mt-0.5 text-amber-300';
+        }
       } else {
         turnBadge.textContent = `P${gameState.currentPlayer} (${gameState.currentPlayer === 1 ? '赤' : '青'}) のターン`;
         turnBadge.className = `text-[11px] font-bold mt-0.5 ${gameState.currentPlayer === 1 ? 'text-red-400' : 'text-blue-400'}`;
@@ -1205,8 +1300,9 @@ const firebaseConfig = {
       opponentUidForPresence = getOpponentUid(data);
 
       gameState.status = data.status || 'waiting';
+      gameState.firstPlayer = (data.firstPlayer === 1 || data.firstPlayer === 2) ? data.firstPlayer : 1;
       gameState.turnNumber = data.turn ?? 1;
-      gameState.currentPlayer = data.currentPlayer ?? 1;
+      gameState.currentPlayer = data.currentPlayer ?? gameState.firstPlayer;
       gameState.lines = Array.isArray(data.lines) ? data.lines : [];
       gameState.territories = Array.isArray(data.territories) ? data.territories : [];
       gameState.deck = Array.isArray(data.deck) ? data.deck : [];
@@ -1214,6 +1310,20 @@ const firebaseConfig = {
 
       if (data.status === 'playing') {
         elWaiting.classList.add('hidden');
+        const activeCode = roomCode || activeRoomCodeForSync;
+        const movesCount = Number(data.movesCount ?? gameState.lines.length);
+        const turnKey = `${activeCode}:${myRole}:${movesCount}:${gameState.currentPlayer}`;
+        if (lastAnnouncedTurnKey !== turnKey) {
+          lastAnnouncedTurnKey = turnKey;
+          const myTurnNow = gameState.currentPlayer === myRole;
+          showOrderToast(
+            myTurnNow ? 'あなたのターンです' : '相手のターンです',
+            myTurnNow
+          );
+          if (myTurnNow) {
+            playTurnChime();
+          }
+        }
       }
       renderAll();
       evaluateOpponentPresence();
@@ -1341,9 +1451,11 @@ const firebaseConfig = {
       const deck = createShuffledDeck();
       const hand1 = deck.splice(0, 6);
       const firstPlayer = pickRandomFirstPlayer();
+      lastAnnouncedTurnKey = '';
 
       gameState = {
         status: 'waiting',
+        firstPlayer,
         turnNumber: 1,
         currentPlayer: firstPlayer,
         deck,
@@ -1467,6 +1579,7 @@ const firebaseConfig = {
       leaveOnlineRoom();
       elGameOver.classList.add('hidden');
       gameState = initNewGameState();
+      lastAnnouncedTurnKey = '';
       selIdxA = null;
       selIdxB = null;
 
@@ -1582,6 +1695,7 @@ const firebaseConfig = {
         stopMatchListener();
         gameState = {
           status: 'playing',
+          firstPlayer,
           turnNumber: 1,
           currentPlayer: firstPlayer,
           deck,
@@ -1721,6 +1835,7 @@ const firebaseConfig = {
       stopHandListener();
       stopMatchListener();
       activeRoomCodeForSync = '';
+      lastAnnouncedTurnKey = '';
       isSubmitting = false;
       isMatching = false;
       roomCode = '';
@@ -1731,6 +1846,15 @@ const firebaseConfig = {
     // =========================================================================
     // 9. ボタンイベント・初期化
     // =========================================================================
+    document.getElementById('btn-toggle-sound').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      saveSoundEnabled(soundEnabled);
+      updateSoundButtonUI();
+      if (soundEnabled) {
+        playTurnChime(true);
+      }
+    });
+
     document.querySelectorAll('.form-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         selForm = btn.dataset.form;
@@ -1900,6 +2024,7 @@ const firebaseConfig = {
     });
 
     document.querySelector('.form-btn[data-form="y_ax"]')?.classList.add('ring-2', 'ring-sky-400', 'bg-slate-700');
+    updateSoundButtonUI();
     gameState = initNewGameState();
     renderAll();
     restoreOnlineSessionIfAny();
