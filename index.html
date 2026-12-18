@@ -317,6 +317,7 @@
     let unsubRoom = null;
     let unsubHand = null;
     let unsubMatch = null;
+    let activeRoomCodeForSync = '';
     let isSubmitting = false;
     let isMatching = false;
 
@@ -986,7 +987,7 @@ const firebaseConfig = {
     }
 
     // =========================================================================
-    // 7. オンライン通信処理（rooms + hands/{uid} + matchmaking/{uid}）
+    // 7. オンライン通信処理（rooms + hands/{uid} + matchmaking/{uid} + 再同期）
     // =========================================================================
     function showWaitingOverlay(type, code = '') {
       const titleEl = document.getElementById('waiting-title');
@@ -1010,7 +1011,43 @@ const firebaseConfig = {
       elWaiting.classList.remove('hidden');
     }
 
+    function applyRoomSnapshotData(data) {
+      gameState.status = data.status || 'waiting';
+      gameState.turnNumber = data.turn ?? 1;
+      gameState.currentPlayer = data.currentPlayer ?? 1;
+      gameState.lines = Array.isArray(data.lines) ? data.lines : [];
+      gameState.territories = Array.isArray(data.territories) ? data.territories : [];
+      gameState.deck = Array.isArray(data.deck) ? data.deck : [];
+      gameState.handCounts = data.handCounts || { 1: 6, 2: 6 };
+
+      if (data.status === 'playing') {
+        elWaiting.classList.add('hidden');
+      }
+      renderAll();
+    }
+
+    function syncRoomOnce(code) {
+      if (!db || !code) return;
+      getDoc(doc(db, 'rooms', code)).then((snap) => {
+        if (!snap.exists()) return;
+        applyRoomSnapshotData(snap.data());
+      }).catch(() => {});
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && mode === 'online' && activeRoomCodeForSync) {
+        syncRoomOnce(activeRoomCodeForSync);
+      }
+    });
+
+    window.addEventListener('online', () => {
+      if (mode === 'online' && activeRoomCodeForSync) {
+        syncRoomOnce(activeRoomCodeForSync);
+      }
+    });
+
     function attachRoomListener(code) {
+      activeRoomCodeForSync = code;
       if (unsubRoom) {
         unsubRoom();
         unsubRoom = null;
@@ -1018,20 +1055,7 @@ const firebaseConfig = {
       const roomRef = doc(db, 'rooms', code);
       unsubRoom = onSnapshot(roomRef, (snap) => {
         if (!snap.exists()) return;
-        const data = snap.data();
-
-        gameState.status = data.status || 'waiting';
-        gameState.turnNumber = data.turn ?? 1;
-        gameState.currentPlayer = data.currentPlayer ?? 1;
-        gameState.lines = Array.isArray(data.lines) ? data.lines : [];
-        gameState.territories = Array.isArray(data.territories) ? data.territories : [];
-        gameState.deck = Array.isArray(data.deck) ? data.deck : [];
-        gameState.handCounts = data.handCounts || { 1: 6, 2: 6 };
-
-        if (data.status === 'playing') {
-          elWaiting.classList.add('hidden');
-        }
-        renderAll();
+        applyRoomSnapshotData(snap.data());
       }, (err) => {
         console.error('Room listener error:', err);
         document.getElementById('lobby-status').textContent = '通信エラーが発生しました。';
@@ -1357,6 +1381,7 @@ const firebaseConfig = {
       }
       stopHandListener();
       stopMatchListener();
+      activeRoomCodeForSync = '';
       isSubmitting = false;
       isMatching = false;
       roomCode = '';
