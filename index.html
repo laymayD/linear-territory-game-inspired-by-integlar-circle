@@ -548,7 +548,15 @@ const firebaseConfig = {
         }
         if (blockedByOpp) continue;
 
+// 3. 閉領域の全頂点が [-10, 10] × [-10, 10] の内側にあるか判定（頂点フィルタ方式）
+        const insideViewBounds = cell.every(
+          p => Math.abs(p.x) <= 10 + EPS && Math.abs(p.y) <= 10 + EPS
+        );
+        if (!insideViewBounds) continue;
+
+        // 4. 既に獲得済みの同一領域と重複しないか判定（重心と面積が近いものを除外）
         const area = polygonArea(cell);
+        if (area <= 1e-5) continue;
         const c = polygonCentroid(cell);
         const alreadyClaimed = existingTerritories.some(t =>
           t.owner === owner &&
