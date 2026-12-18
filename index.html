@@ -93,9 +93,12 @@
             <h2 class="text-sm font-bold text-slate-200 mb-3 flex items-center gap-2">
               <span class="w-2 h-2 rounded-full bg-emerald-400"></span>オンライン対戦（自分の手札のみ表示）
             </h2>
-            <div class="flex gap-2 mb-3">
+            <div class="flex flex-col sm:flex-row gap-2 mb-3">
               <button id="btn-create-room" class="flex-1 bg-red-600 hover:bg-red-500 active:scale-[0.98] text-white font-bold py-2.5 px-4 rounded-lg transition shadow">
                 ルームを作成 (P1:赤)
+              </button>
+              <button id="btn-random-match" class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold py-2.5 px-4 rounded-lg transition shadow">
+                ランダム対戦
               </button>
             </div>
             <div class="flex flex-col sm:flex-row gap-2">
@@ -122,16 +125,19 @@
       </div>
     </div>
 
-    <!-- ================= オンライン待機オーバーレイ ================= -->
+    <!-- ================= オンライン待機／マッチングオーバーレイ ================= -->
     <div id="waiting-overlay" class="hidden fixed md:absolute inset-0 z-40 bg-slate-900/90 backdrop-blur-sm flex items-center justify-center p-4">
       <div class="bg-slate-800 border border-slate-600 rounded-2xl p-6 sm:p-8 text-center shadow-2xl max-w-md w-full">
-        <h2 class="text-xl font-bold mb-2">対戦相手の参加を待っています...</h2>
-        <p class="text-sm text-slate-300 mb-4">以下のルームコードを相手に共有してください</p>
-        <div class="flex items-center justify-center gap-2 mb-6">
+        <h2 id="waiting-title" class="text-xl font-bold mb-2">対戦相手の参加を待っています...</h2>
+        <p id="waiting-desc" class="text-sm text-slate-300 mb-4">以下のルームコードを相手に共有してください</p>
+        <div id="room-code-box" class="flex items-center justify-center gap-2 mb-6">
           <span id="display-room-code" class="font-mono-math text-2xl sm:text-3xl font-extrabold tracking-widest text-amber-400 bg-slate-900 px-4 sm:px-5 py-2 rounded-xl border border-slate-700">------</span>
           <button id="btn-copy-code" class="bg-slate-700 hover:bg-slate-600 text-xs font-bold px-3 py-2.5 rounded-lg border border-slate-500">コピー</button>
         </div>
-        <div class="animate-pulse text-xs text-sky-400">相手が参加すると自動でゲームが開始されます</div>
+        <div id="waiting-pulse" class="animate-pulse text-xs text-sky-400 mb-5">相手が参加すると自動でゲームが開始されます</div>
+        <button id="btn-cancel-waiting" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl transition border border-slate-500">
+          キャンセルしてロビーへ戻る
+        </button>
       </div>
     </div>
 
@@ -293,6 +299,12 @@
       getDoc,
       onSnapshot,
       updateDoc,
+      deleteDoc,
+      collection,
+      query,
+      where,
+      limit,
+      getDocs,
       runTransaction
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
@@ -304,7 +316,9 @@
     let currentUser = null;
     let unsubRoom = null;
     let unsubHand = null;
+    let unsubMatch = null;
     let isSubmitting = false;
+    let isMatching = false;
 
     const firebaseConfig = {
       apiKey: "Firebase ConsoleのapiKey",
@@ -361,6 +375,13 @@
       if (unsubHand) {
         unsubHand();
         unsubHand = null;
+      }
+    }
+
+    function stopMatchListener() {
+      if (unsubMatch) {
+        unsubMatch();
+        unsubMatch = null;
       }
     }
 
@@ -963,8 +984,30 @@
     }
 
     // =========================================================================
-    // 7. オンライン通信処理（rooms + hands/{uid} 分離同期）
+    // 7. オンライン通信処理（rooms + hands/{uid} + matchmaking/{uid}）
     // =========================================================================
+    function showWaitingOverlay(type, code = '') {
+      const titleEl = document.getElementById('waiting-title');
+      const descEl = document.getElementById('waiting-desc');
+      const codeBoxEl = document.getElementById('room-code-box');
+      const pulseEl = document.getElementById('waiting-pulse');
+
+      if (type === 'matchmaking') {
+        titleEl.textContent = 'ランダム対戦相手を検索中...';
+        descEl.textContent = '待機中のプレイヤーが見つかると自動で対局が始まります。';
+        codeBoxEl.classList.add('hidden');
+        pulseEl.textContent = 'マッチング待機中...';
+      } else {
+        titleEl.textContent = '対戦相手の参加を待っています...';
+        descEl.textContent = '以下のルームコードを相手に共有してください';
+        document.getElementById('display-room-code').textContent = code;
+        codeBoxEl.classList.remove('hidden');
+        pulseEl.textContent = '相手が参加すると自動でゲームが開始されます';
+      }
+      elLobby.classList.add('hidden');
+      elWaiting.classList.remove('hidden');
+    }
+
     function attachRoomListener(code) {
       if (unsubRoom) {
         unsubRoom();
@@ -1042,7 +1085,7 @@
 
       await startOnlineHandSync(code, 1, hand1);
       attachRoomListener(code);
-      document.getElementById('display-room-code').textContent = code;
+      showWaitingOverlay('room', code);
       renderAll();
       return true;
     }
@@ -1089,6 +1132,131 @@
       attachRoomListener(code);
       renderAll();
       return true;
+    }
+
+    async function startRandomMatch() {
+      const statusEl = document.getElementById('lobby-status');
+      const ok = await ensureAuth();
+      if (!ok || !db || !currentUser) {
+        statusEl.textContent = 'ログインに失敗しました。Firebase設定と匿名認証を確認してください。';
+        return;
+      }
+
+      if (isMatching) return;
+      isMatching = true;
+      mode = 'online';
+      showWaitingOverlay('matchmaking');
+
+      const myUid = currentUser.uid;
+      const myQueueRef = doc(db, 'matchmaking', myUid);
+
+      await setDoc(myQueueRef, {
+        uid: myUid,
+        status: 'waiting',
+        roomCode: null,
+        updatedAt: Date.now()
+      });
+
+      stopMatchListener();
+      unsubMatch = onSnapshot(myQueueRef, async (snap) => {
+        if (!isMatching || !snap.exists()) return;
+        const data = snap.data();
+        if (data.status === 'matched' && data.roomCode) {
+          isMatching = false;
+          stopMatchListener();
+          const joined = await joinOnlineRoom(data.roomCode);
+          await deleteDoc(myQueueRef).catch(() => {});
+          if (joined) {
+            elWaiting.classList.add('hidden');
+          } else {
+            mode = 'local';
+            elWaiting.classList.add('hidden');
+            elLobby.classList.remove('hidden');
+          }
+        }
+      });
+
+      try {
+        const q = query(
+          collection(db, 'matchmaking'),
+          where('status', '==', 'waiting'),
+          limit(10)
+        );
+        const snap = await getDocs(q);
+        const candidate = snap.docs.find(d => d.id !== myUid);
+
+        if (!candidate) {
+          statusEl.textContent = 'ランダム対戦相手を検索中...';
+          return;
+        }
+
+        const oppUid = candidate.id;
+        const oppQueueRef = doc(db, 'matchmaking', oppUid);
+        const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+        const deck = createShuffledDeck();
+        const hand1 = deck.splice(0, 6);
+
+        await runTransaction(db, async (tx) => {
+          const oppSnap = await tx.get(oppQueueRef);
+          const mySnap = await tx.get(myQueueRef);
+          if (!oppSnap.exists() || oppSnap.data().status !== 'waiting') {
+            throw new Error('OPP_TAKEN');
+          }
+          if (!mySnap.exists() || mySnap.data().status !== 'waiting') {
+            throw new Error('SELF_CANCELLED');
+          }
+
+          const roomRef = doc(db, 'rooms', code);
+          tx.set(roomRef, {
+            hostUid: myUid,
+            guestUid: oppUid,
+            status: 'playing',
+            turn: 1,
+            currentPlayer: 1,
+            lines: [],
+            territories: [],
+            deck,
+            handCounts: { 1: hand1.length, 2: 0 }
+          });
+
+          tx.update(oppQueueRef, { status: 'matched', roomCode: code });
+          tx.update(myQueueRef, { status: 'matched', roomCode: code });
+        });
+
+        isMatching = false;
+        stopMatchListener();
+        gameState = {
+          status: 'playing',
+          turnNumber: 1,
+          currentPlayer: 1,
+          deck,
+          hands: { 1: hand1, 2: [] },
+          handCounts: { 1: hand1.length, 2: 0 },
+          lines: [],
+          territories: []
+        };
+        await startOnlineHandSync(code, 1, hand1);
+        attachRoomListener(code);
+        await deleteDoc(myQueueRef).catch(() => {});
+        elWaiting.classList.add('hidden');
+        renderAll();
+      } catch (_) {
+        statusEl.textContent = '別のマッチングと競合しました。そのまま待機中...';
+      }
+    }
+
+    async function cancelWaiting() {
+      const wasMatching = isMatching;
+      isMatching = false;
+      stopMatchListener();
+      if (wasMatching && db && currentUser) {
+        await deleteDoc(doc(db, 'matchmaking', currentUser.uid)).catch(() => {});
+      }
+      leaveOnlineRoom();
+      mode = 'local';
+      elWaiting.classList.add('hidden');
+      elLobby.classList.remove('hidden');
+      document.getElementById('lobby-status').textContent = wasMatching ? 'ランダム対戦をキャンセルしました。' : '';
     }
 
     async function commitOnlineTurn(newLine, usedIndices) {
@@ -1186,7 +1354,9 @@
         unsubRoom = null;
       }
       stopHandListener();
+      stopMatchListener();
       isSubmitting = false;
+      isMatching = false;
       roomCode = '';
       selIdxA = null;
       selIdxB = null;
@@ -1279,11 +1449,12 @@
       const ok = await createOnlineRoom();
       if (!ok) {
         mode = 'local';
-        return;
       }
-      elLobby.classList.add('hidden');
-      elWaiting.classList.remove('hidden');
     });
+
+    document.getElementById('btn-random-match').addEventListener('click', startRandomMatch);
+
+    document.getElementById('btn-cancel-waiting').addEventListener('click', cancelWaiting);
 
     document.getElementById('btn-join-room').addEventListener('click', async () => {
       const code = document.getElementById('input-room-code').value.trim().toUpperCase();
