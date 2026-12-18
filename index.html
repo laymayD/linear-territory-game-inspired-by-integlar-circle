@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>一次関数陣取りゲーム</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      overflow: hidden;
+    }
+    .font-mono-math {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* 16:9コンテナを画面中央に最大化 */
+    .stage-16-9 {
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+    }
+    /* トランプカードデザイン */
+    .playing-card {
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+      user-select: none;
+    }
+    .playing-card:hover:not(:disabled) {
+      transform: translateY(-6px);
+      box-shadow: 0 10px 20px rgba(0,0,0,0.4);
+    }
+    .playing-card.selected-a {
+      transform: translateY(-10px);
+      border-color: #f59e0b !important;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.5), 0 12px 24px rgba(0,0,0,0.5);
+    }
+    .playing-card.selected-b {
+      transform: translateY(-10px);
+      border-color: #10b981 !important;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.5), 0 12px 24px rgba(0,0,0,0.5);
+    }
+    .card-back {
+      background: repeating-linear-gradient(
+        45deg,
+        #1e3a8a,
+        #1e3a8a 6px,
+        #1d4ed8 6px,
+        #1d4ed8 12px
+      );
+      border: 2px solid #cbd5e1;
+    }
+    .deck-stack {
+      box-shadow: 2px 2px 0 #cbd5e1, 4px 4px 0 #1e3a8a, 6px 6px 0 #cbd5e1, 8px 8px 16px rgba(0,0,0,0.6);
+    }
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+  </style>
+</head>
+<body class="flex items-center justify-center w-screen h-screen bg-slate-950">
+
+  <!-- 16:9 メインステージ -->
+  <div id="app" class="stage-16-9 relative bg-slate-900 rounded-xl shadow-2xl border border-slate-700/80 overflow-hidden flex flex-col">
+
+    <!-- ================= ロビー画面（オーバーレイ） ================= -->
+    <div id="lobby-screen" class="absolute inset-0 z-50 bg-slate-900/95 backdrop-blur-md flex flex-col items-center justify-center p-8">
+      <div class="max-w-xl w-full bg-slate-800/90 border border-slate-600 rounded-2xl p-8 shadow-2xl text-center">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-700/80 text-xs font-semibold text-sky-300 mb-3">
+          <span>2人対戦・ターン制数学ボードゲーム</span>
+        </div>
+        <h1 class="text-4xl font-extrabold tracking-tight mb-2 bg-gradient-to-r from-red-400 via-white to-blue-400 bg-clip-text text-transparent">
+          一次関数陣取りゲーム
+        </h1>
+        <p class="text-slate-300 text-sm mb-6">
+          トランプから <span class="text-amber-400 font-bold">a</span> と <span class="text-emerald-400 font-bold">b</span> を選び、自分の直線だけで閉じた領域を作って面積を競おう！（各8ターン）
+        </p>
+
+        <div class="grid grid-cols-1 gap-4 text-left">
+          <!-- オンライン対戦 -->
+          <div class="bg-slate-900/70 border border-slate-700 rounded-xl p-4">
+            <h2 class="text-sm font-bold text-slate-200 mb-3 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>オンライン対戦（自分の手札のみ表示）
+            </h2>
+            <div class="flex gap-2 mb-3">
+              <button id="btn-create-room" class="flex-1 bg-red-600 hover:bg-red-500 active:scale-[0.98] text-white font-bold py-2.5 px-4 rounded-lg transition shadow">
+                ルームを作成 (P1:赤)
+              </button>
+            </div>
+            <div class="flex gap-2">
+              <input id="input-room-code" type="text" placeholder="ルームコードを入力 (例: ABC123)" maxlength="8"
+                class="flex-1 bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-400 uppercase font-mono-math focus:outline-none focus:border-blue-400">
+              <button id="btn-join-room" class="bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-bold py-2 px-5 rounded-lg transition shadow whitespace-nowrap">
+                参加 (P2:青)
+              </button>
+            </div>
+            <p id="lobby-status" class="text-xs text-amber-300 mt-2 min-h-[1rem]"></p>
+          </div>
+
+          <!-- ローカル2Pテストモード -->
+          <div class="bg-slate-900/70 border border-slate-700 rounded-xl p-4 flex items-center justify-between gap-4">
+            <div>
+              <h2 class="text-sm font-bold text-slate-200">ローカル2Pテストモード</h2>
+              <p class="text-xs text-slate-400">同じ画面内でP1/P2を交互に操作して動作確認できます。</p>
+            </div>
+            <button id="btn-local-mode" class="bg-slate-700 hover:bg-slate-600 border border-slate-500 text-white font-bold py-2.5 px-5 rounded-lg transition whitespace-nowrap">
+              すぐ遊ぶ
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= オンライン待機オーバーレイ ================= -->
+    <div id="waiting-overlay" class="hidden absolute inset-0 z-40 bg-slate-900/90 backdrop-blur-sm flex items-center justify-center">
+      <div class="bg-slate-800 border border-slate-600 rounded-2xl p-8 text-center shadow-2xl max-w-md w-full">
+        <h2 class="text-xl font-bold mb-2">対戦相手の参加を待っています...</h2>
+        <p class="text-sm text-slate-300 mb-4">以下のルームコードを相手に共有してください</p>
+        <div class="flex items-center justify-center gap-2 mb-6">
+          <span id="display-room-code" class="font-mono-math text-3xl font-extrabold tracking-widest text-amber-400 bg-slate-900 px-5 py-2 rounded-xl border border-slate-700">------</span>
+          <button id="btn-copy-code" class="bg-slate-700 hover:bg-slate-600 text-xs font-bold px-3 py-2.5 rounded-lg border border-slate-500">コピー</button>
+        </div>
+        <div class="animate-pulse text-xs text-sky-400">相手が参加すると自動でゲームが開始されます</div>
+      </div>
+    </div>
+
+    <!-- ================= ゲーム終了オーバーレイ ================= -->
+    <div id="gameover-overlay" class="hidden absolute inset-0 z-40 bg-slate-900/85 backdrop-blur-sm flex items-center justify-center">
+      <div class="bg-slate-800 border-2 border-slate-500 rounded-2xl p-8 text-center shadow-2xl max-w-md w-full">
+        <div class="text-xs font-bold tracking-widest text-slate-400 uppercase mb-1">GAME SET</div>
+        <h2 id="winner-title" class="text-3xl font-extrabold mb-4">P1の勝利！</h2>
+        <div class="grid grid-cols-2 gap-4 mb-6">
+          <div class="bg-red-950/60 border border-red-500/60 rounded-xl p-3">
+            <div class="text-xs text-red-300 font-bold">P1 (赤)</div>
+            <div id="final-score-p1" class="font-mono-math text-2xl font-extrabold text-red-400">0.00</div>
+          </div>
+          <div class="bg-blue-950/60 border border-blue-500/60 rounded-xl p-3">
+            <div class="text-xs text-blue-300 font-bold">P2 (青)</div>
+            <div id="final-score-p2" class="font-mono-math text-2xl font-extrabold text-blue-400">0.00</div>
+          </div>
+        </div>
+        <button id="btn-back-lobby" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl transition border border-slate-500">
+          ロビーに戻る
+        </button>
+      </div>
+    </div>
+
+    <!-- ================= メインゲーム画面（2カラム構成） ================= -->
+    <div class="flex-1 flex w-full h-full overflow-hidden">
+
+      <!-- 【左側】xy平面キャンバスエリア（大きく表示） -->
+      <div class="w-[56%] h-full bg-slate-950 border-r border-slate-700/80 flex flex-col p-3 relative">
+        <div class="flex items-center justify-between mb-1.5 px-1">
+          <div class="flex items-center gap-2">
+            <span id="badge-mode" class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-300">LOCAL</span>
+            <span id="badge-room" class="hidden text-[11px] font-mono-math font-bold px-2 py-0.5 rounded bg-amber-950/80 border border-amber-500/50 text-amber-300">ROOM: ------</span>
+          </div>
+          <div class="flex items-center gap-3 text-[11px] text-slate-400">
+            <span class="flex items-center gap-1"><span class="w-3 h-1 bg-red-500 rounded inline-block"></span>P1 最新/過去</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-1 bg-blue-500 rounded inline-block"></span>P2 最新/過去</span>
+            <span class="text-slate-500">[-10, 10] × [-10, 10]</span>
+          </div>
+        </div>
+
+        <!-- キャンバスラッパー（正方形維持） -->
+        <div id="canvas-wrapper" class="flex-1 w-full flex items-center justify-center relative overflow-hidden">
+          <canvas id="plane-canvas" class="rounded-lg shadow-inner bg-white cursor-crosshair"></canvas>
+          <!-- グラフ上のエラー警告トースト -->
+          <div id="preview-warning" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 bg-red-600/95 text-white text-xs font-bold px-4 py-1.5 rounded-full shadow-lg border border-red-300 pointer-events-none">
+          </div>
+        </div>
+      </div>
+
+      <!-- 【右側】3段構成：相手手札 / 山札＆スコア / 自分の手札＆式選択UI -->
+      <div class="w-[44%] h-full flex flex-col justify-between p-3 gap-2 bg-slate-900 overflow-hidden">
+
+        <!-- 1段目：相手プレイヤー情報・手札（裏面のみ） -->
+        <div class="bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 flex flex-col justify-between shrink-0">
+          <div class="flex items-center justify-between mb-1.5">
+            <div class="flex items-center gap-2">
+              <span id="opp-color-dot" class="w-3 h-3 rounded-full bg-blue-500 shadow"></span>
+              <span id="opp-label" class="text-xs font-bold text-slate-200">相手 (P2: 青)</span>
+            </div>
+            <span id="opp-hand-count" class="text-[11px] font-mono-math text-slate-400">手札: 6枚</span>
+          </div>
+          <div id="opp-hand-container" class="flex items-center justify-center gap-2 h-14">
+            <!-- JSで裏向きカードを描画 -->
+          </div>
+        </div>
+
+        <!-- 2段目：山札・ターン数・スコア -->
+        <div class="bg-slate-800/90 border border-slate-700 rounded-xl px-4 py-2.5 flex items-center justify-between shrink-0">
+          <!-- 山札（裏向き） -->
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-16 rounded-md card-back deck-stack flex items-center justify-center">
+              <span id="deck-count" class="bg-slate-950/80 text-white text-xs font-mono-math font-bold px-1.5 py-0.5 rounded">40</span>
+            </div>
+            <div class="leading-tight">
+              <div class="text-[10px] font-bold text-slate-400 uppercase">山札 (裏向き)</div>
+              <div id="turn-indicator" class="text-sm font-extrabold text-amber-300 mt-0.5">ターン 1 / 8</div>
+              <div id="turn-player-badge" class="text-[11px] font-bold mt-0.5 text-red-400">P1 (赤) のターン</div>
+            </div>
+          </div>
+
+          <!-- スコア表示（厳密面積） -->
+          <div class="flex items-center gap-2">
+            <div class="bg-red-950/60 border border-red-500/50 rounded-lg px-3 py-1.5 text-center min-w-[82px]">
+              <div class="text-[10px] font-bold text-red-300">P1 面積</div>
+              <div id="score-p1" class="font-mono-math text-base font-extrabold text-red-400">0.00</div>
+            </div>
+            <div class="bg-blue-950/60 border border-blue-500/50 rounded-lg px-3 py-1.5 text-center min-w-[82px]">
+              <div class="text-[10px] font-bold text-blue-300">P2 面積</div>
+              <div id="score-p2" class="font-mono-math text-base font-extrabold text-blue-400">0.00</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3段目：自分の手札（表向き6枚）＋ 数式選択UI ＋ 確定ボタン -->
+        <div class="bg-slate-800/90 border border-slate-600 rounded-xl p-3 flex-1 flex flex-col justify-between min-h-0">
+          <!-- 数式選択パネル -->
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span id="my-color-dot" class="w-3 h-3 rounded-full bg-red-500 shadow"></span>
+                <span id="my-label" class="text-xs font-bold text-white">あなた (P1: 赤)</span>
+              </div>
+              <div class="text-[11px] text-slate-300 flex items-center gap-2">
+                <span>1枚目=<b class="text-amber-400">a</b></span>
+                <span>2枚目=<b class="text-emerald-400">b</b></span>
+                <button id="btn-clear-sel" class="text-[10px] bg-slate-700 hover:bg-slate-600 px-2 py-0.5 rounded border border-slate-500">選択解除</button>
+              </div>
+            </div>
+
+            <!-- 4つの関数形ボタン -->
+            <div class="grid grid-cols-2 gap-1.5">
+              <button data-form="y_ax" class="form-btn text-xs font-mono-math font-bold py-1.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-700 transition">y = ±ax ± b</button>
+              <button data-form="y_inv" class="form-btn text-xs font-mono-math font-bold py-1.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-700 transition">y = ±(1/a)x ± b</button>
+              <button data-form="x_ay" class="form-btn text-xs font-mono-math font-bold py-1.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-700 transition">x = ±ay ± b</button>
+              <button data-form="x_inv" class="form-btn text-xs font-mono-math font-bold py-1.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-700 transition">x = ±(1/a)y ± b</button>
+            </div>
+
+            <!-- ±符号トグル ＆ プレビュー数式 ＆ 確定ボタン -->
+            <div class="flex items-center gap-2 mt-0.5">
+              <div class="flex items-center gap-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1">
+                <span class="text-[10px] text-amber-400 font-bold">a符号</span>
+                <button id="btn-sign-a" class="w-6 h-6 rounded bg-amber-600 hover:bg-amber-500 text-white font-mono-math font-bold text-sm leading-none">+</button>
+                <span class="text-[10px] text-emerald-400 font-bold ml-1">b符号</span>
+                <button id="btn-sign-b" class="w-6 h-6 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-mono-math font-bold text-sm leading-none">+</button>
+              </div>
+              <div id="equation-preview" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-center font-mono-math text-xs font-bold text-sky-300 truncate">
+                カード2枚を選択
+              </div>
+              <button id="btn-submit-line" disabled class="bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-bold px-3.5 py-2 rounded-lg transition shadow whitespace-nowrap">
+                確定
+              </button>
+            </div>
+          </div>
+
+          <!-- 自分の手札6枚 -->
+          <div id="my-hand-container" class="flex items-end justify-center gap-2 pt-3 pb-1">
+            <!-- JSで表向きトランプ6枚を描画 -->
+          </div>
+          <div class="text-[10px] text-slate-400 text-center">
+            数値変換: A〜10→1〜10 / J→1 / Q・K→0（a=0時は1/a不可）
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase SDK (オンライン対戦用) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. グローバル設定・Firebase初期化
+    // =========================================================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'linear-territory-game';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let unsubRoom = null;
+
+    const hasFirebaseConfig = typeof __firebase_config !== 'undefined';
+    if (hasFirebaseConfig) {
+      try {
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const fbApp = initializeApp(firebaseConfig);
+        db = getFirestore(fbApp);
+        auth = getAuth(fbApp);
+      } catch (e) {
+        console.warn("Firebase init failed:", e);
+      }
+    }
+
+    async function ensureAuth() {
+      if (!auth) return false;
+      if (currentUser) return true;
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+        return true;
+      } catch (e) {
+        console.error("Auth error:", e);
+        return false;
+      }
+    }
+
+    // =========================================================================
+    // 2. トランプ・数式ユーティリティ
+    // =========================================================================
+    const SUITS = [
+      { id: 'S', sym: '♠', color: '#0f172a' },
+      { id: 'C', sym: '♣', color: '#0f172a' },
+      { id: 'H', sym: '♥', color: '#dc2626' },
+      { id: 'D', sym: '♦', color: '#dc2626' }
+    ];
+
+    function cardRankLabel(rank) {
+      if (rank === 1) return 'A';
+      if (rank === 11) return 'J';
+      if (rank === 12) return 'Q';
+      if (rank === 13) return 'K';
+      return String(rank);
+    }
+
+    function cardNumericValue(rank) {
+      if (rank >= 1 && rank <= 10) return rank;
+      if (rank === 11) return 1; // J = 1
+      return 0; // Q, K = 0
+    }
+
+    function createShuffledDeck() {
+      const deck = [];
+      for (const s of SUITS) {
+        for (let r = 1; r <= 13; r++) {
+          deck.push({ suit: s.id, rank: r });
+        }
+      }
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    function gcd(a, b) {
+      a = Math.abs(Math.round(a));
+      b = Math.abs(Math.round(b));
+      while (b !== 0) {
+        const t = a % b;
+        a = b;
+        b = t;
+      }
+      return a === 0 ? 1 : a;
+    }
+
+    /**
+     * 選択された (form, aVal, signA, bVal, signB) から
+     * 一般形 Ax + By + C = 0 (整数係数・GCD=1・符号正規化済み) を生成
+     */
+    function buildNormalizedLine(form, aVal, signA, bVal, signB) {
+      const sA = signA === '+' ? 1 : -1;
+      const sB = signB === '+' ? 1 : -1;
+      let A = 0, B = 0, C = 0;
+
+      if (form === 'y_ax') {
+        // y = (sA*a)x + (sB*b) => (sA*a)x - y + (sB*b) = 0
+        A = sA * aVal; B = -1; C = sB * bVal;
+      } else if (form === 'y_inv') {
+        if (aVal === 0) return { error: 'a=0 のため 1/a は選択できません（ゼロ除算）' };
+        // y = (sA/a)x + (sB*b) => sA*x - a*y + a*(sB*b) = 0
+        A = sA; B = -aVal; C = aVal * (sB * bVal);
+      } else if (form === 'x_ay') {
+        // x = (sA*a)y + (sB*b) => x - (sA*a)y - (sB*b) = 0
+        A = 1; B = -sA * aVal; C = -sB * bVal;
+      } else if (form === 'x_inv') {
+        if (aVal === 0) return { error: 'a=0 のため 1/a は選択できません（ゼロ除算）' };
+        // x = (sA/a)y + (sB*b) => a*x - sA*y - a*(sB*b) = 0
+        A = aVal; B = -sA; C = -aVal * (sB * bVal);
+      }
+
+      // GCDで割る
+      const g = gcd(gcd(A, B), C);
+      A /= g; B /= g; C /= g;
+
+      // 符号正規化：最初の非ゼロ係数を正にする
+      if (A < 0 || (A === 0 && B < 0) || (A === 0 && B === 0 && C < 0)) {
+        A = -A; B = -B; C = -C;
+      }
+      // -0 回避
+      if (Object.is(A, -0)) A = 0;
+      if (Object.is(B, -0)) B = 0;
+      if (Object.is(C, -0)) C = 0;
+
+      const key = `${A},${B},${C}`;
+      let label = '';
+      if (form === 'y_ax') label = `y = ${signA === '-' ? '-' : ''}${aVal}x ${signB} ${bVal}`;
+      if (form === 'y_inv') label = `y = ${signA === '-' ? '-' : ''}(1/${aVal})x ${signB} ${bVal}`;
+      if (form === 'x_ay') label = `x = ${signA === '-' ? '-' : ''}${aVal}y ${signB} ${bVal}`;
+      if (form === 'x_inv') label = `x = ${signA === '-' ? '-' : ''}(1/${aVal})y ${signB} ${bVal}`;
+
+      return { A, B, C, key, label };
+    }
+
+    // =========================================================================
+    // 3. 厳密な幾何計算エンジン（閉多角形抽出・シューレース面積計算）
+    // =========================================================================
+    const EPS = 1e-7;
+
+    function lineEval(line, p) {
+      return line.A * p.x + line.B * p.y + line.C;
+    }
+
+    function intersectLines(l1, l2) {
+      const det = l1.A * l2.B - l2.A * l1.B;
+      if (Math.abs(det) < EPS) return null;
+      const x = (l1.B * l2.C - l2.B * l1.C) / det;
+      const y = (l2.A * l1.C - l1.A * l2.C) / det;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      return { x, y };
+    }
+
+    // 凸多角形を半平面 (lineVal >= 0 or <= 0) でクリップ
+    function clipPolygonByHalfPlane(poly, line, keepPositive) {
+      const sign = keepPositive ? 1 : -1;
+      const out = [];
+      const n = poly.length;
+      if (n === 0) return out;
+      for (let i = 0; i < n; i++) {
+        const cur = poly[i];
+        const nxt = poly[(i + 1) % n];
+        const dCur = sign * lineEval(line, cur);
+        const dNxt = sign * lineEval(line, nxt);
+        const inCur = dCur >= -EPS;
+        const inNxt = dNxt >= -EPS;
+        if (inCur && inNxt) {
+          out.push(nxt);
+        } else if (inCur && !inNxt) {
+          const t = dCur / (dCur - dNxt);
+          out.push({ x: cur.x + t * (nxt.x - cur.x), y: cur.y + t * (nxt.y - cur.y) });
+        } else if (!inCur && inNxt) {
+          const t = dCur / (dCur - dNxt);
+          out.push({ x: cur.x + t * (nxt.x - cur.x), y: cur.y + t * (nxt.y - cur.y) });
+          out.push(nxt);
+        }
+      }
+      // 重複頂点除去
+      const cleaned = [];
+      for (const p of out) {
+        if (cleaned.length === 0 || Math.hypot(p.x - cleaned[cleaned.length - 1].x, p.y - cleaned[cleaned.length - 1].y) > 1e-6) {
+          cleaned.push(p);
+        }
+      }
+      if (cleaned.length > 1 && Math.hypot(cleaned[0].x - cleaned[cleaned.length - 1].x, cleaned[0].y - cleaned[cleaned.length - 1].y) <= 1e-6) {
+        cleaned.pop();
+      }
+      return cleaned.length >= 3 ? cleaned : [];
+    }
+
+    // シューレース公式（靴紐公式）で多角形の厳密面積を計算
+    function polygonArea(poly) {
+      let sum = 0;
+      const n = poly.length;
+      for (let i = 0; i < n; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % n];
+        sum += a.x * b.y - b.x * a.y;
+      }
+      return Math.abs(sum) / 2;
+    }
+
+    function polygonCentroid(poly) {
+      let cx = 0, cy = 0;
+      for (const p of poly) { cx += p.x; cy += p.y; }
+      return { x: cx / poly.length, y: cy / poly.length };
+    }
+
+    /**
+     * プレイヤー owner の直線群によって作られる「外枠に依存しない純粋な閉領域（凸多角形セル）」を抽出し、
+     * かつ「相手の線が内部を1本でも通過していない」「既に獲得済みの領域ではない」ものを新規陣地として返す。
+     */
+    function detectNewTerritories(owner, allLines, existingTerritories) {
+      const myLines = allLines.filter(l => l.owner === owner);
+      const oppLines = allLines.filter(l => l.owner !== owner);
+      if (myLines.length < 3) return [];
+
+      // 大きなバウンディングボックスで開始（外枠に触れているセルは後で除外するため十分大きく取る）
+      const M = 1000;
+      let cells = [[
+        { x: -M, y: -M }, { x: M, y: -M }, { x: M, y: M }, { x: -M, y: M }
+      ]];
+
+      // 自分の直線群だけで平面分割
+      for (const line of myLines) {
+        const nextCells = [];
+        for (const cell of cells) {
+          const pos = clipPolygonByHalfPlane(cell, line, true);
+          const neg = clipPolygonByHalfPlane(cell, line, false);
+          if (pos.length >= 3 && polygonArea(pos) > 1e-5) nextCells.push(pos);
+          if (neg.length >= 3 && polygonArea(neg) > 1e-5) nextCells.push(neg);
+        }
+        cells = nextCells;
+      }
+
+      const newTerritories = [];
+      for (const cell of cells) {
+        // 1. 仮想外枠 (±M) に触れているセル＝無限領域（自分の線だけで閉じていない）は除外
+        const touchesBound = cell.some(p => Math.abs(p.x) > M - 1 || Math.abs(p.y) > M - 1);
+        if (touchesBound) continue;
+
+        // 2. 内部を相手の線が1本でも横切っているか判定（全頂点の評価値に正と負の両方がある）
+        let blockedByOpp = false;
+        for (const ol of oppLines) {
+          let hasPos = false, hasNeg = false;
+          for (const p of cell) {
+            const v = lineEval(ol, p);
+            if (v > 1e-5) hasPos = true;
+            if (v < -1e-5) hasNeg = true;
+            if (hasPos && hasNeg) break;
+          }
+          if (hasPos && hasNeg) {
+            blockedByOpp = true;
+            break;
+          }
+        }
+        if (blockedByOpp) continue;
+
+        // 3. 既に獲得済みの同一領域と重複しないか判定（重心と面積が近いものを除外）
+        const area = polygonArea(cell);
+        const c = polygonCentroid(cell);
+        const alreadyClaimed = existingTerritories.some(t =>
+          t.owner === owner &&
+          Math.abs(t.area - area) < 1e-3 &&
+          Math.hypot(t.centroid.x - c.x, t.centroid.y - c.y) < 1e-3
+        );
+        if (alreadyClaimed) continue;
+
+        newTerritories.push({
+          owner,
+          poly: cell,
+          area,
+          centroid: c
+        });
+      }
+      return newTerritories;
+    }
+
+    // =========================================================================
+    // 4. ゲーム状態管理
+    // =========================================================================
+    const MAX_TURNS = 8; // 各プレイヤー8ターン
+
+    let mode = 'local'; // 'local' | 'online'
+    let myRole = 1;     // online時: 1(P1赤) or 2(P2青)
+    let roomCode = '';
+
+    let gameState = {
+      status: 'playing', // 'waiting' | 'playing' | 'finished'
+      turnNumber: 1,     // 1〜8
+      currentPlayer: 1,  // 1 or 2
+      deck: [],
+      hands: { 1: [], 2: [] },
+      lines: [],         // { owner, A, B, C, key, label }
+      territories: []    // { owner, poly, area, centroid }
+    };
+
+    // UI選択状態
+    let selIdxA = null;
+    let selIdxB = null;
+    let selForm = 'y_ax';
+    let selSignA = '+';
+    let selSignB = '+';
+
+    function initNewGameState() {
+      const deck = createShuffledDeck();
+      const hand1 = deck.splice(0, 6);
+      const hand2 = deck.splice(0, 6);
+      return {
+        status: 'playing',
+        turnNumber: 1,
+        currentPlayer: 1,
+        deck,
+        hands: { 1: hand1, 2: hand2 },
+        lines: [],
+        territories: []
+      };
+    }
+
+    // =========================================================================
+    // 5. DOM要素の取得と描画
+    // =========================================================================
+    const elLobby = document.getElementById('lobby-screen');
+    const elWaiting = document.getElementById('waiting-overlay');
+    const elGameOver = document.getElementById('gameover-overlay');
+    const elCanvas = document.getElementById('plane-canvas');
+    const ctx = elCanvas.getContext('2d');
+    const elCanvasWrapper = document.getElementById('canvas-wrapper');
+    const elPreviewWarn = document.getElementById('preview-warning');
+
+    function isMyTurn() {
+      if (gameState.status !== 'playing') return false;
+      if (mode === 'local') return true;
+      return gameState.currentPlayer === myRole;
+    }
+
+    function getActiveViewer() {
+      return mode === 'local' ? gameState.currentPlayer : myRole;
+    }
+
+    function resizeCanvas() {
+      const rect = elCanvasWrapper.getBoundingClientRect();
+      const size = Math.floor(Math.min(rect.width, rect.height) - 8);
+      const dpr = window.devicePixelRatio || 1;
+      elCanvas.style.width = `${size}px`;
+      elCanvas.style.height = `${size}px`;
+      elCanvas.width = Math.max(100, Math.floor(size * dpr));
+      elCanvas.height = Math.max(100, Math.floor(size * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawPlane(size);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    function worldToScreen(x, y, size) {
+      const pad = 28;
+      const plot = size - pad * 2;
+      return {
+        sx: pad + ((x + 10) / 20) * plot,
+        sy: pad + ((10 - y) / 20) * plot
+      };
+    }
+
+    function drawSingleLineOnCanvas(line, size, strokeStyle, lineWidth, dashed = false) {
+      const pad = 28;
+      const plot = size - pad * 2;
+      const pts = [];
+      const bounds = [-10, 10];
+      // x = -10, 10 での交点
+      if (Math.abs(line.B) > EPS) {
+        for (const x of bounds) {
+          const y = -(line.A * x + line.C) / line.B;
+          if (y >= -10 - EPS && y <= 10 + EPS) pts.push({ x, y });
+        }
+      }
+      // y = -10, 10 での交点
+      if (Math.abs(line.A) > EPS) {
+        for (const y of bounds) {
+          const x = -(line.B * y + line.C) / line.A;
+          if (x >= -10 - EPS && x <= 10 + EPS) pts.push({ x, y });
+        }
+      }
+      if (pts.length < 2) return;
+      // 最も離れた2点を選択
+      let p1 = pts[0], p2 = pts[1], maxD = 0;
+      for (let i = 0; i < pts.length; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+          const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+          if (d > maxD) { maxD = d; p1 = pts[i]; p2 = pts[j]; }
+        }
+      }
+      const s1 = worldToScreen(p1.x, p1.y, size);
+      const s2 = worldToScreen(p2.x, p2.y, size);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad, pad, plot, plot);
+      ctx.clip();
+      ctx.beginPath();
+      if (dashed) ctx.setLineDash([7, 5]);
+      ctx.moveTo(s1.sx, s1.sy);
+      ctx.lineTo(s2.sx, s2.sy);
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawPlane(size) {
+      if (!size) size = parseFloat(elCanvas.style.width) || 400;
+      const pad = 28;
+      const plot = size - pad * 2;
+
+      ctx.clearRect(0, 0, size, size);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+
+      // 1. 獲得陣地の塗りつぶし（ターン経過後も薄くならない）
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad, pad, plot, plot);
+      ctx.clip();
+      for (const t of gameState.territories) {
+        ctx.beginPath();
+        t.poly.forEach((p, idx) => {
+          const s = worldToScreen(p.x, p.y, size);
+          if (idx === 0) ctx.moveTo(s.sx, s.sy);
+          else ctx.lineTo(s.sx, s.sy);
+        });
+        ctx.closePath();
+        ctx.fillStyle = t.owner === 1 ? 'rgba(239, 68, 68, 0.35)' : 'rgba(59, 130, 246, 0.35)';
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 2. グリッド線 (-10〜10)
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      for (let i = -10; i <= 10; i++) {
+        const vx = worldToScreen(i, 0, size).sx;
+        const hy = worldToScreen(0, i, size).sy;
+        ctx.beginPath(); ctx.moveTo(vx, pad); ctx.lineTo(vx, pad + plot); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pad, hy); ctx.lineTo(pad + plot, hy); ctx.stroke();
+      }
+
+      // 外枠
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(pad, pad, plot, plot);
+
+      // 3. 座標軸 (x=0, y=0)
+      const ox = worldToScreen(0, 0, size).sx;
+      const oy = worldToScreen(0, 0, size).sy;
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(pad, oy); ctx.lineTo(pad + plot, oy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ox, pad); ctx.lineTo(ox, pad + plot); ctx.stroke();
+
+      // 目盛り数値
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 10px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      for (let i = -10; i <= 10; i += 2) {
+        if (i === 0) continue;
+        const vx = worldToScreen(i, 0, size).sx;
+        ctx.fillText(String(i), vx, oy + 12);
+      }
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let i = -10; i <= 10; i += 2) {
+        if (i === 0) continue;
+        const hy = worldToScreen(0, i, size).sy;
+        ctx.fillText(String(i), ox - 5, hy);
+      }
+
+      // 4. 描画済みの直線（各プレイヤーの最新の線だけ濃く太く、それ以前は薄く細く）
+      let lastIdxP1 = -1, lastIdxP2 = -1;
+      gameState.lines.forEach((l, idx) => {
+        if (l.owner === 1) lastIdxP1 = idx;
+        else lastIdxP2 = idx;
+      });
+      gameState.lines.forEach((l, idx) => {
+        const isLast = (l.owner === 1 && idx === lastIdxP1) || (l.owner === 2 && idx === lastIdxP2);
+        const color = l.owner === 1
+          ? (isLast ? '#dc2626' : 'rgba(239, 68, 68, 0.42)')
+          : (isLast ? '#2563eb' : 'rgba(59, 130, 246, 0.42)');
+        drawSingleLineOnCanvas(l, size, color, isLast ? 3.2 : 1.7, false);
+      });
+
+      // 5. プレビュー線（破線）
+      const preview = getCurrentPreviewLine();
+      if (preview && !preview.error) {
+        const viewer = gameState.currentPlayer;
+        const pColor = viewer === 1 ? 'rgba(220, 38, 38, 0.85)' : 'rgba(37, 99, 235, 0.85)';
+        drawSingleLineOnCanvas(preview, size, pColor, 2.5, true);
+      }
+    }
+
+    function getCurrentPreviewLine() {
+      if (!isMyTurn()) return null;
+      const viewer = getActiveViewer();
+      const hand = gameState.hands[viewer] || [];
+      if (selIdxA === null || selIdxB === null) return null;
+      if (!hand[selIdxA] || !hand[selIdxB]) return null;
+      const aVal = cardNumericValue(hand[selIdxA].rank);
+      const bVal = cardNumericValue(hand[selIdxB].rank);
+      const res = buildNormalizedLine(selForm, aVal, selSignA, bVal, selSignB);
+      if (res.error) return res;
+      if (gameState.lines.some(l => l.key === res.key)) {
+        return { error: 'すでに描画された直線と同じです（重複不可）', label: res.label };
+      }
+      return res;
+    }
+
+    function renderAll() {
+      const viewer = getActiveViewer();
+      const opp = viewer === 1 ? 2 : 1;
+
+      // バッジ更新
+      document.getElementById('badge-mode').textContent = mode === 'local' ? 'LOCAL 2P' : 'ONLINE';
+      const badgeRoom = document.getElementById('badge-room');
+      if (mode === 'online' && roomCode) {
+        badgeRoom.textContent = `ROOM: ${roomCode}`;
+        badgeRoom.classList.remove('hidden');
+      } else {
+        badgeRoom.classList.add('hidden');
+      }
+
+      // 相手情報
+      document.getElementById('opp-color-dot').className = `w-3 h-3 rounded-full shadow ${opp === 1 ? 'bg-red-500' : 'bg-blue-500'}`;
+      document.getElementById('opp-label').textContent = `相手 (P${opp}: ${opp === 1 ? '赤' : '青'})`;
+      const oppHand = gameState.hands[opp] || [];
+      document.getElementById('opp-hand-count').textContent = `手札: ${oppHand.length}枚`;
+      const oppContainer = document.getElementById('opp-hand-container');
+      oppContainer.innerHTML = '';
+      for (let i = 0; i < oppHand.length; i++) {
+        const div = document.createElement('div');
+        div.className = 'w-9 h-12 rounded card-back shadow';
+        oppContainer.appendChild(div);
+      }
+
+      // 山札・ターン・スコア
+      document.getElementById('deck-count').textContent = String(gameState.deck.length);
+      document.getElementById('turn-indicator').textContent = `ターン ${Math.min(gameState.turnNumber, MAX_TURNS)} / ${MAX_TURNS}`;
+      const turnBadge = document.getElementById('turn-player-badge');
+      turnBadge.textContent = `P${gameState.currentPlayer} (${gameState.currentPlayer === 1 ? '赤' : '青'}) のターン`;
+      turnBadge.className = `text-[11px] font-bold mt-0.5 ${gameState.currentPlayer === 1 ? 'text-red-400' : 'text-blue-400'}`;
+
+      const score1 = gameState.territories.filter(t => t.owner === 1).reduce((s, t) => s + t.area, 0);
+      const score2 = gameState.territories.filter(t => t.owner === 2).reduce((s, t) => s + t.area, 0);
+      document.getElementById('score-p1').textContent = score1.toFixed(2);
+      document.getElementById('score-p2').textContent = score2.toFixed(2);
+
+      // 自分の情報と手札
+      document.getElementById('my-color-dot').className = `w-3 h-3 rounded-full shadow ${viewer === 1 ? 'bg-red-500' : 'bg-blue-500'}`;
+      document.getElementById('my-label').textContent = `${mode === 'local' ? '操作中' : 'あなた'} (P${viewer}: ${viewer === 1 ? '赤' : '青'})`;
+
+      const myHand = gameState.hands[viewer] || [];
+      const myContainer = document.getElementById('my-hand-container');
+      myContainer.innerHTML = '';
+      myHand.forEach((card, idx) => {
+        const suitInfo = SUITS.find(s => s.id === card.suit);
+        const val = cardNumericValue(card.rank);
+        const btn = document.createElement('button');
+        const isA = selIdxA === idx;
+        const isB = selIdxB === idx;
+        btn.disabled = !isMyTurn();
+        btn.className = `playing-card relative w-14 h-20 rounded-lg bg-white border-2 border-slate-300 flex flex-col items-center justify-between p-1 shadow-md ${isA ? 'selected-a' : ''} ${isB ? 'selected-b' : ''} ${!isMyTurn() ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`;
+        btn.innerHTML = `
+          <div class="w-full flex justify-between items-center text-[11px] font-extrabold leading-none" style="color:${suitInfo.color}">
+            <span>${cardRankLabel(card.rank)}</span>
+            <span>${suitInfo.sym}</span>
+          </div>
+          <div class="text-xl leading-none" style="color:${suitInfo.color}">${suitInfo.sym}</div>
+          <div class="text-[10px] font-mono-math font-bold text-slate-600 bg-slate-100 px-1.5 rounded">=${val}</div>
+          ${isA ? '<span class="absolute -top-2.5 left-1/2 -translate-x-1/2 bg-amber-500 text-slate-950 text-[9px] font-extrabold px-1.5 rounded-full">a</span>' : ''}
+          ${isB ? '<span class="absolute -top-2.5 left-1/2 -translate-x-1/2 bg-emerald-500 text-slate-950 text-[9px] font-extrabold px-1.5 rounded-full">b</span>' : ''}
+        `;
+        btn.addEventListener('click', () => onCardClick(idx));
+        myContainer.appendChild(btn);
+      });
+
+      // 式ボタンのハイライト
+      document.querySelectorAll('.form-btn').forEach(b => {
+        const active = b.dataset.form === selForm;
+        b.classList.toggle('bg-sky-600', active);
+        b.classList.toggle('border-sky-300', active);
+        b.classList.toggle('text-white', active);
+        b.classList.toggle('bg-slate-900', !active);
+        b.classList.toggle('border-slate-600', !active);
+      });
+
+      document.getElementById('btn-sign-a').textContent = selSignA;
+      document.getElementById('btn-sign-b').textContent = selSignB;
+
+      // プレビューと警告
+      const preview = getCurrentPreviewLine();
+      const eqEl = document.getElementById('equation-preview');
+      const submitBtn = document.getElementById('btn-submit-line');
+
+      if (!isMyTurn()) {
+        eqEl.textContent = '相手のターン中...';
+        submitBtn.disabled = true;
+        elPreviewWarn.classList.add('hidden');
+      } else if (!preview) {
+        eqEl.textContent = selIdxA === null ? '1枚目(a)を選択' : '2枚目(b)を選択';
+        submitBtn.disabled = true;
+        elPreviewWarn.classList.add('hidden');
+      } else if (preview.error) {
+        eqEl.textContent = preview.label || '選択不可';
+        submitBtn.disabled = true;
+        elPreviewWarn.textContent = preview.error;
+        elPreviewWarn.classList.remove('hidden');
+      } else {
+        eqEl.textContent = preview.label;
+        submitBtn.disabled = false;
+        elPreviewWarn.classList.add('hidden');
+      }
+
+      // ゲーム終了オーバーレイ
+      if (gameState.status === 'finished') {
+        elGameOver.classList.remove('hidden');
+        document.getElementById('final-score-p1').textContent = score1.toFixed(2);
+        document.getElementById('final-score-p2').textContent = score2.toFixed(2);
+        const title = document.getElementById('winner-title');
+        if (Math.abs(score1 - score2) < 1e-4) {
+          title.textContent = '引き分け！';
+          title.className = 'text-3xl font-extrabold mb-4 text-slate-200';
+        } else if (score1 > score2) {
+          title.textContent = 'P1 (赤) の勝利！';
+          title.className = 'text-3xl font-extrabold mb-4 text-red-400';
+        } else {
+          title.textContent = 'P2 (青) の勝利！';
+          title.className = 'text-3xl font-extrabold mb-4 text-blue-400';
+        }
+      } else {
+        elGameOver.classList.add('hidden');
+      }
+
+      drawPlane();
+    }
+
+    // =========================================================================
+    // 6. 操作イベント
+    // =========================================================================
+    function onCardClick(idx) {
+      if (!isMyTurn()) return;
+      if (selIdxA === idx) {
+        selIdxA = null;
+      } else if (selIdxB === idx) {
+        selIdxB = null;
+      } else if (selIdxA === null) {
+        selIdxA = idx;
+      } else if (selIdxB === null) {
+        selIdxB = idx;
+      } else {
+        selIdxB = idx;
+      }
+      renderAll();
+    }
+
+    document.getElementById('btn-clear-sel').addEventListener('click', () => {
+      selIdxA = null; selIdxB = null;
+      renderAll();
+    });
+
+    document.querySelectorAll('.form-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selForm = btn.dataset.form;
+        renderAll();
+      });
+    });
+
+    document.getElementById('btn-sign-a').addEventListener('click', () => {
+      selSignA = selSignA === '+' ? '-' : '+';
+      renderAll();
+    });
+
+    document.getElementById('btn-sign-b').addEventListener('click', () => {
+      selSignB = selSignB === '+' ? '-' : '+';
+      renderAll();
+    });
+
+    document.getElementById('btn-submit-line').addEventListener('click', async () => {
+      const preview = getCurrentPreviewLine();
+      if (!preview || preview.error) return;
+
+      const player = gameState.currentPlayer;
+      const newLines = [...gameState.lines, {
+        owner: player,
+        A: preview.A,
+        B: preview.B,
+        C: preview.C,
+        key: preview.key,
+        label: preview.label
+      }];
+
+      // 新規陣地の厳密判定（既存の獲得済み陣地はそのまま維持）
+      const newlyClaimed = detectNewTerritories(player, newLines, gameState.territories);
+      const newTerritories = [...gameState.territories, ...newlyClaimed];
+
+      // 使用した2枚を手札から取り除き、山札から2枚引く
+      const nextDeck = [...gameState.deck];
+      const curHand = [...gameState.hands[player]];
+      const removeSet = [selIdxA, selIdxB].sort((x, y) => y - x);
+      for (const rIdx of removeSet) curHand.splice(rIdx, 1);
+      for (let i = 0; i < 2 && nextDeck.length > 0; i++) {
+        curHand.push(nextDeck.shift());
+      }
+
+      const nextHands = { ...gameState.hands, [player]: curHand };
+      let nextPlayer = player === 1 ? 2 : 1;
+      let nextTurn = gameState.turnNumber;
+      let nextStatus = 'playing';
+
+      if (player === 2) {
+        if (gameState.turnNumber >= MAX_TURNS) {
+          nextStatus = 'finished';
+        } else {
+          nextTurn += 1;
+        }
+      }
+
+      selIdxA = null;
+      selIdxB = null;
+
+      const updatedState = {
+        status: nextStatus,
+        turnNumber: nextTurn,
+        currentPlayer: nextPlayer,
+        deck: nextDeck,
+        hands: nextHands,
+        lines: newLines,
+        territories: newTerritories
+      };
+
+      if (mode === 'local') {
+        gameState = updatedState;
+        renderAll();
+      } else if (db && roomCode) {
+        try {
+          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'linear_rooms', roomCode);
+          await updateDoc(ref, { stateJson: JSON.stringify(updatedState) });
+        } catch (e) {
+          console.error("Failed to update room:", e);
+        }
+      }
+    });
+
+    // =========================================================================
+    // 7. ロビー / オンラインルーム作成・参加
+    // =========================================================================
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    document.getElementById('btn-local-mode').addEventListener('click', () => {
+      mode = 'local';
+      myRole = 1;
+      roomCode = '';
+      if (unsubRoom) { unsubRoom(); unsubRoom = null; }
+      gameState = initNewGameState();
+      selIdxA = null; selIdxB = null;
+      elLobby.classList.add('hidden');
+      elWaiting.classList.add('hidden');
+      resizeCanvas();
+      renderAll();
+    });
+
+    document.getElementById('btn-create-room').addEventListener('click', async () => {
+      const statusEl = document.getElementById('lobby-status');
+      if (!db) {
+        statusEl.textContent = 'オンライン接続が利用できないため、ローカル2Pモードをお使いください。';
+        return;
+      }
+      statusEl.textContent = 'ルームを作成中...';
+      const ok = await ensureAuth();
+      if (!ok) { statusEl.textContent = '認証に失敗しました。'; return; }
+
+      roomCode = generateRoomCode();
+      mode = 'online';
+      myRole = 1;
+      const initial = initNewGameState();
+      initial.status = 'waiting';
+
+      const ref = doc(db, 'artifacts', appId, 'public', 'data', 'linear_rooms', roomCode);
+      await setDoc(ref, {
+        createdAt: Date.now(),
+        p1: currentUser.uid,
+        p2: null,
+        stateJson: JSON.stringify(initial)
+      });
+
+      subscribeRoom(roomCode);
+      elLobby.classList.add('hidden');
+      document.getElementById('display-room-code').textContent = roomCode;
+      elWaiting.classList.remove('hidden');
+      resizeCanvas();
+    });
+
+    document.getElementById('btn-join-room').addEventListener('click', async () => {
+      const statusEl = document.getElementById('lobby-status');
+      const code = document.getElementById('input-room-code').value.trim().toUpperCase();
+      if (!code) { statusEl.textContent = 'ルームコードを入力してください。'; return; }
+      if (!db) { statusEl.textContent = 'オンライン接続が利用できません。'; return; }
+
+      statusEl.textContent = 'ルームを検索中...';
+      const ok = await ensureAuth();
+      if (!ok) { statusEl.textContent = '認証に失敗しました。'; return; }
+
+      const ref = doc(db, 'artifacts', appId, 'public', 'data', 'linear_rooms', code);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        statusEl.textContent = 'ルームが見つかりませんでした。';
+        return;
+      }
+      const data = snap.data();
+      const parsed = JSON.parse(data.stateJson);
+      parsed.status = 'playing';
+
+      await updateDoc(ref, {
+        p2: currentUser.uid,
+        stateJson: JSON.stringify(parsed)
+      });
+
+      roomCode = code;
+      mode = 'online';
+      myRole = 2;
+      subscribeRoom(roomCode);
+      elLobby.classList.add('hidden');
+      resizeCanvas();
+    });
+
+    function subscribeRoom(code) {
+      if (unsubRoom) unsubRoom();
+      const ref = doc(db, 'artifacts', appId, 'public', 'data', 'linear_rooms', code);
+      unsubRoom = onSnapshot(ref, (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+        gameState = JSON.parse(data.stateJson);
+        if (gameState.status === 'waiting') {
+          elWaiting.classList.remove('hidden');
+        } else {
+          elWaiting.classList.add('hidden');
+        }
+        renderAll();
+      }, (err) => {
+        console.error("Snapshot error:", err);
+      });
+    }
+
+    document.getElementById('btn-copy-code').addEventListener('click', () => {
+      const text = document.getElementById('display-room-code').textContent;
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      const btn = document.getElementById('btn-copy-code');
+      btn.textContent = 'コピー済';
+      setTimeout(() => btn.textContent = 'コピー', 1500);
+    });
+
+    document.getElementById('btn-back-lobby').addEventListener('click', () => {
+      if (unsubRoom) { unsubRoom(); unsubRoom = null; }
+      elGameOver.classList.add('hidden');
+      elLobby.classList.remove('hidden');
+    });
+
+    // 初期化
+    window.addEventListener('load', () => {
+      resizeCanvas();
+    });
+  </script>
+</body>
+</html>
