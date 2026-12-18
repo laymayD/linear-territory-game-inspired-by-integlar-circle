@@ -343,6 +343,7 @@
     const HEARTBEAT_INTERVAL_MS = 15000;
     const WARN_AFTER_MS = 25000;
     const DISCONNECT_AFTER_MS = 60000;
+    const MATCH_STALE_MS = 120000;
 
     let db = null;
     let auth = null;
@@ -1271,7 +1272,7 @@ const firebaseConfig = {
         }
         const data = snap.data();
         const isParticipant = data.hostUid === currentUser.uid || data.guestUid === currentUser.uid;
-        if (!isParticipant) {
+        if (!isParticipant || data.status === 'finished' || data.status === 'abandoned') {
           clearOnlineSession();
           return;
         }
@@ -1360,6 +1361,35 @@ const firebaseConfig = {
       }
 
       const data = snap.data();
+      if (data.status === 'finished' || data.status === 'abandoned') {
+        statusEl.textContent = 'この対戦はすでに終了しています。';
+        return false;
+      }
+
+      if (data.hostUid === currentUser.uid) {
+        roomCode = code;
+        myRole = 1;
+        saveOnlineSession(code, 1);
+        applyRoomSnapshotData(data);
+        const handSnap = await getDoc(doc(db, 'rooms', code, 'hands', currentUser.uid));
+        const cards = handSnap.exists() && Array.isArray(handSnap.data().cards) ? handSnap.data().cards : [];
+        await startOnlineHandSync(code, 1, cards.length ? cards : null);
+        attachRoomListener(code);
+        return true;
+      }
+
+      if (data.guestUid === currentUser.uid) {
+        roomCode = code;
+        myRole = 2;
+        saveOnlineSession(code, 2);
+        applyRoomSnapshotData(data);
+        const handSnap = await getDoc(doc(db, 'rooms', code, 'hands', currentUser.uid));
+        const cards = handSnap.exists() && Array.isArray(handSnap.data().cards) ? handSnap.data().cards : [];
+        await startOnlineHandSync(code, 2, cards.length ? cards : null);
+        attachRoomListener(code);
+        return true;
+      }
+
       if (data.guestUid && data.guestUid !== currentUser.uid) {
         statusEl.textContent = 'このルームはすでに満員です。';
         return false;
@@ -1371,13 +1401,14 @@ const firebaseConfig = {
         1: data.handCounts?.[1] ?? 6,
         2: p2Cards.length
       };
+      const now = Date.now();
 
       await updateDoc(roomRef, {
         guestUid: currentUser.uid,
         status: 'playing',
         deck,
         handCounts: nextCounts,
-        [`lastSeen.${currentUser.uid}`]: Date.now(),
+        [`lastSeen.${currentUser.uid}`]: now,
         leftBy: null
       });
 
@@ -1399,18 +1430,25 @@ const firebaseConfig = {
       }
 
       if (isMatching) return;
+      leaveOnlineRoom();
+      elGameOver.classList.add('hidden');
+      gameState = initNewGameState();
+      selIdxA = null;
+      selIdxB = null;
+
       isMatching = true;
       mode = 'online';
       showWaitingOverlay('matchmaking');
 
       const myUid = currentUser.uid;
       const myQueueRef = doc(db, 'matchmaking', myUid);
+      const nowInit = Date.now();
 
       await setDoc(myQueueRef, {
         uid: myUid,
         status: 'waiting',
         roomCode: null,
-        updatedAt: Date.now()
+        updatedAt: nowInit
       });
 
       stopMatchListener();
@@ -1418,12 +1456,22 @@ const firebaseConfig = {
         if (!isMatching || !snap.exists()) return;
         const data = snap.data();
         if (data.status === 'matched' && data.roomCode) {
+          const matchedCode = data.roomCode;
+          const roomSnap = await getDoc(doc(db, 'rooms', matchedCode));
+          if (!roomSnap.exists() || roomSnap.data().status !== 'playing') {
+            return;
+          }
+          const roomData = roomSnap.data();
+          if (roomData.hostUid !== myUid && roomData.guestUid !== myUid) {
+            return;
+          }
           isMatching = false;
           stopMatchListener();
-          const joined = await joinOnlineRoom(data.roomCode);
+          const joined = await joinOnlineRoom(matchedCode);
           await deleteDoc(myQueueRef).catch(() => {});
           if (joined) {
             elWaiting.classList.add('hidden');
+            elGameOver.classList.add('hidden');
           } else {
             clearOnlineSession();
             mode = 'local';
@@ -1437,10 +1485,15 @@ const firebaseConfig = {
         const q = query(
           collection(db, 'matchmaking'),
           where('status', '==', 'waiting'),
-          limit(10)
+          limit(20)
         );
         const snap = await getDocs(q);
-        const candidate = snap.docs.find(d => d.id !== myUid);
+        const staleThreshold = Date.now() - MATCH_STALE_MS;
+        const candidate = snap.docs.find(d => {
+          if (d.id === myUid) return false;
+          const updatedAt = Number(d.data()?.updatedAt || 0);
+          return updatedAt === 0 || updatedAt >= staleThreshold;
+        });
 
         if (!candidate) {
           statusEl.textContent = 'ランダム対戦相手を検索中...';
@@ -1479,8 +1532,8 @@ const firebaseConfig = {
             leftBy: null
           });
 
-          tx.update(oppQueueRef, { status: 'matched', roomCode: code });
-          tx.update(myQueueRef, { status: 'matched', roomCode: code });
+          tx.update(oppQueueRef, { status: 'matched', roomCode: code, updatedAt: now });
+          tx.update(myQueueRef, { status: 'matched', roomCode: code, updatedAt: now });
         });
 
         isMatching = false;
@@ -1499,6 +1552,7 @@ const firebaseConfig = {
         attachRoomListener(code);
         await deleteDoc(myQueueRef).catch(() => {});
         elWaiting.classList.add('hidden');
+        elGameOver.classList.add('hidden');
         renderAll();
       } catch (_) {
         statusEl.textContent = '別のマッチングと競合しました。そのまま待機中...';
