@@ -341,9 +341,10 @@
     // =========================================================================
     const SESSION_STORAGE_KEY = 'linear_game_session';
     const HEARTBEAT_INTERVAL_MS = 15000;
-    const WARN_AFTER_MS = 25000;
-    const DISCONNECT_AFTER_MS = 60000;
+    const WARN_AFTER_MS = 15000;
+    const DISCONNECT_AFTER_MS = 35000;
     const MATCH_STALE_MS = 120000;
+    const leftRoomCodes = new Set();
 
     let db = null;
     let auth = null;
@@ -401,6 +402,11 @@ const firebaseConfig = {
       try {
         sessionStorage.removeItem(SESSION_STORAGE_KEY);
       } catch (_) {}
+    }
+
+    function markRoomAsLeft(code) {
+      if (code) leftRoomCodes.add(code);
+      clearOnlineSession();
     }
 
     async function ensureAuth() {
@@ -1138,7 +1144,7 @@ const firebaseConfig = {
         if (!opponentLeftDismissed) {
           document.getElementById('opponent-left-desc').textContent = explicitLeft
             ? '相手がルームから退出しました。現在の面積で終了するか、再戦を選択してください。'
-            : '一定時間（60秒）相手の通信が確認できませんでした。';
+            : '一定時間（35秒）相手の通信が確認できませんでした。';
           modal.classList.remove('hidden');
         }
         return;
@@ -1259,6 +1265,11 @@ const firebaseConfig = {
     async function restoreOnlineSessionIfAny() {
       const saved = readOnlineSession();
       if (!saved || !db) return;
+
+      if (leftRoomCodes.has(saved.roomCode)) {
+        clearOnlineSession();
+        return;
+      }
 
       const ok = await ensureAuth();
       if (!ok || !currentUser) return;
@@ -1457,6 +1468,9 @@ const firebaseConfig = {
         const data = snap.data();
         if (data.status === 'matched' && data.roomCode) {
           const matchedCode = data.roomCode;
+          if (leftRoomCodes.has(matchedCode)) {
+            return;
+          }
           const roomSnap = await getDoc(doc(db, 'rooms', matchedCode));
           if (!roomSnap.exists() || roomSnap.data().status !== 'playing') {
             return;
@@ -1664,6 +1678,8 @@ const firebaseConfig = {
     }
 
     function leaveOnlineRoom() {
+      const codeToMark = roomCode || activeRoomCodeForSync;
+      markRoomAsLeft(codeToMark);
       stopPresenceMonitors();
       if (unsubRoom) {
         unsubRoom();
@@ -1671,7 +1687,6 @@ const firebaseConfig = {
       }
       stopHandListener();
       stopMatchListener();
-      clearOnlineSession();
       activeRoomCodeForSync = '';
       isSubmitting = false;
       isMatching = false;
@@ -1812,6 +1827,7 @@ const firebaseConfig = {
 
     document.getElementById('btn-rematch-random').addEventListener('click', async () => {
       const prevCode = roomCode;
+      markRoomAsLeft(prevCode);
       if (db && prevCode) {
         await updateDoc(doc(db, 'rooms', prevCode), { status: 'abandoned' }).catch(() => {});
       }
@@ -1821,6 +1837,7 @@ const firebaseConfig = {
 
     document.getElementById('btn-left-back-lobby').addEventListener('click', () => {
       const prevCode = roomCode;
+      markRoomAsLeft(prevCode);
       if (db && prevCode) {
         sendBestEffortLeave(prevCode);
       }
@@ -1844,6 +1861,7 @@ const firebaseConfig = {
 
     document.getElementById('btn-back-lobby').addEventListener('click', () => {
       const prevCode = roomCode;
+      markRoomAsLeft(prevCode);
       if (db && prevCode && gameState.status !== 'finished') {
         sendBestEffortLeave(prevCode);
       }
