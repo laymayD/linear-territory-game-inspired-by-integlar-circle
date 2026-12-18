@@ -265,10 +265,11 @@
     </div>
 
     <!-- ================= ゲーム終了オーバーレイ ================= -->
-    <div id="gameover-overlay" class="hidden fixed md:absolute inset-0 z-40 bg-slate-900/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="gameover-overlay" class="hidden fixed md:absolute inset-0 z-50 bg-slate-900/90 backdrop-blur-sm flex items-center justify-center p-4">
       <div class="bg-slate-800 border-2 border-slate-500 rounded-2xl p-6 sm:p-8 text-center shadow-2xl max-w-md w-full">
         <div class="text-xs font-bold tracking-widest text-slate-400 uppercase mb-1">GAME SET</div>
-        <h2 id="winner-title" class="text-2xl sm:text-3xl font-extrabold mb-4">P1の勝利！</h2>
+        <h2 id="winner-title" class="text-2xl sm:text-3xl font-extrabold mb-2">P1の勝利！</h2>
+        <p id="result-subtitle" class="text-xs text-slate-300 mb-4 hidden">相手離脱のため現在の面積で集計しました。「ロビーに戻る」を押すまでこの画面を維持します。</p>
         <div class="grid grid-cols-2 gap-4 mb-6">
           <div class="bg-red-950/60 border border-red-500/60 rounded-xl p-3">
             <div class="text-xs text-red-300 font-bold">P1 (赤)</div>
@@ -462,11 +463,13 @@
     let unsubHand = null;
     let unsubMatch = null;
     let activeRoomCodeForSync = '';
+    let pendingCleanupRoomCode = '';
     let heartbeatTimer = null;
     let disconnectCheckTimer = null;
     let lastRoomDataForPresence = null;
     let opponentUidForPresence = '';
     let opponentLeftDismissed = false;
+    let forceResultScreen = false;
     let isSubmitting = false;
     let isMatching = false;
     let lastAnnouncedTurnKey = '';
@@ -474,7 +477,7 @@
     let audioCtx = null;
     let soundEnabled = loadSoundEnabled();
 
-   // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+    // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
   apiKey: "AIzaSyA3ZSzUQbFOJU1GzWxp1DDUnI9xbyJ9bw4",
   authDomain: "game-b69f8.firebaseapp.com",
@@ -956,13 +959,14 @@ const firebaseConfig = {
     const elLobby = document.getElementById('lobby-screen');
     const elWaiting = document.getElementById('waiting-overlay');
     const elGameOver = document.getElementById('gameover-overlay');
+    const elOpponentLeft = document.getElementById('opponent-left-overlay');
     const elCanvas = document.getElementById('plane-canvas');
     const ctx = elCanvas.getContext('2d');
     const elCanvasWrapper = document.getElementById('canvas-wrapper');
     const elPreviewWarn = document.getElementById('preview-warning');
 
     function isMyTurn() {
-      if (gameState.status !== 'playing') return false;
+      if (forceResultScreen || gameState.status !== 'playing') return false;
       if (mode === 'local') return true;
       return gameState.currentPlayer === myRole;
     }
@@ -1212,6 +1216,21 @@ const firebaseConfig = {
       return btn;
     }
 
+    function renderResultOverlay(score1, score2, isOpponentLeftResult = false) {
+      document.getElementById('final-score-p1').textContent = score1.toFixed(2);
+      document.getElementById('final-score-p2').textContent = score2.toFixed(2);
+      const winnerTitle = document.getElementById('winner-title');
+      const subtitleEl = document.getElementById('result-subtitle');
+      if (Math.abs(score1 - score2) < 1e-4) winnerTitle.textContent = '引き分け！';
+      else winnerTitle.textContent = score1 > score2 ? 'P1 (赤) の勝利！' : 'P2 (青) の勝利！';
+      if (subtitleEl) {
+        subtitleEl.classList.toggle('hidden', !isOpponentLeftResult);
+      }
+      elOpponentLeft.classList.add('hidden');
+      document.getElementById('disconnect-banner')?.classList.add('hidden');
+      elGameOver.classList.remove('hidden');
+    }
+
     function renderHandsAndHud() {
       const viewer = getActiveViewer();
       const opp = viewer === 1 ? 2 : 1;
@@ -1248,7 +1267,7 @@ const firebaseConfig = {
       document.getElementById('turn-indicator').textContent = `ターン ${gameState.turnNumber} / ${MAX_TURNS}`;
 
       const turnBadge = document.getElementById('turn-player-badge');
-      if (gameState.status === 'finished') {
+      if (forceResultScreen || gameState.status === 'finished') {
         turnBadge.textContent = '試合終了';
         turnBadge.className = 'text-[11px] font-bold mt-0.5 text-emerald-400';
       } else if (mode === 'online') {
@@ -1280,13 +1299,8 @@ const firebaseConfig = {
         badgeRoom.classList.add('hidden');
       }
 
-      if (gameState.status === 'finished') {
-        document.getElementById('final-score-p1').textContent = score1.toFixed(2);
-        document.getElementById('final-score-p2').textContent = score2.toFixed(2);
-        const winnerTitle = document.getElementById('winner-title');
-        if (Math.abs(score1 - score2) < 1e-4) winnerTitle.textContent = '引き分け！';
-        else winnerTitle.textContent = score1 > score2 ? 'P1 (赤) の勝利！' : 'P2 (青) の勝利！';
-        elGameOver.classList.remove('hidden');
+      if (forceResultScreen || gameState.status === 'finished') {
+        renderResultOverlay(score1, score2, forceResultScreen);
       } else {
         elGameOver.classList.add('hidden');
       }
@@ -1310,7 +1324,7 @@ const firebaseConfig = {
     }
 
     async function sendHeartbeat(code) {
-      if (!db || !currentUser || !code || mode !== 'online') return;
+      if (!db || !currentUser || !code || mode !== 'online' || forceResultScreen) return;
       try {
         await updateDoc(doc(db, 'rooms', code), {
           [`lastSeen.${currentUser.uid}`]: Date.now()
@@ -1332,7 +1346,7 @@ const firebaseConfig = {
       sendHeartbeat(code);
 
       heartbeatTimer = setInterval(() => {
-        if (document.visibilityState === 'visible' && mode === 'online' && roomCode === code) {
+        if (document.visibilityState === 'visible' && mode === 'online' && roomCode === code && !forceResultScreen) {
           sendHeartbeat(code);
         }
       }, HEARTBEAT_INTERVAL_MS);
@@ -1354,16 +1368,16 @@ const firebaseConfig = {
       lastRoomDataForPresence = null;
       opponentUidForPresence = '';
       document.getElementById('disconnect-banner')?.classList.add('hidden');
-      document.getElementById('opponent-left-overlay')?.classList.add('hidden');
+      elOpponentLeft?.classList.add('hidden');
     }
 
     function evaluateOpponentPresence() {
       const banner = document.getElementById('disconnect-banner');
       const bannerText = document.getElementById('disconnect-banner-text');
-      const modal = document.getElementById('opponent-left-overlay');
+      const modal = elOpponentLeft;
       const btnSubmit = document.getElementById('btn-submit-line');
 
-      if (!banner || !modal || mode !== 'online' || !lastRoomDataForPresence) {
+      if (!banner || !modal || mode !== 'online' || forceResultScreen || !lastRoomDataForPresence) {
         banner?.classList.add('hidden');
         modal?.classList.add('hidden');
         return;
@@ -1430,6 +1444,7 @@ const firebaseConfig = {
     }
 
     function applyRoomSnapshotData(data) {
+      if (forceResultScreen) return;
       lastRoomDataForPresence = data;
       opponentUidForPresence = getOpponentUid(data);
 
@@ -1464,22 +1479,22 @@ const firebaseConfig = {
     }
 
     function syncRoomOnce(code) {
-      if (!db || !code) return;
+      if (!db || !code || forceResultScreen) return;
       getDoc(doc(db, 'rooms', code)).then((snap) => {
-        if (!snap.exists()) return;
+        if (!snap.exists() || forceResultScreen) return;
         applyRoomSnapshotData(snap.data());
       }).catch(() => {});
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && mode === 'online' && activeRoomCodeForSync) {
+      if (document.visibilityState === 'visible' && mode === 'online' && activeRoomCodeForSync && !forceResultScreen) {
         syncRoomOnce(activeRoomCodeForSync);
         sendHeartbeat(activeRoomCodeForSync);
       }
     });
 
     window.addEventListener('online', () => {
-      if (mode === 'online' && activeRoomCodeForSync) {
+      if (mode === 'online' && activeRoomCodeForSync && !forceResultScreen) {
         syncRoomOnce(activeRoomCodeForSync);
         sendHeartbeat(activeRoomCodeForSync);
       }
@@ -1500,7 +1515,7 @@ const firebaseConfig = {
       }
       const roomRef = doc(db, 'rooms', code);
       unsubRoom = onSnapshot(roomRef, (snap) => {
-        if (!snap.exists()) return;
+        if (forceResultScreen || !snap.exists()) return;
         applyRoomSnapshotData(snap.data());
       }, (err) => {
         console.error('Room listener error:', err);
@@ -1518,6 +1533,7 @@ const firebaseConfig = {
         await saveMyHand(code, initialCards);
       }
       watchMyHand(code, (cards) => {
+        if (forceResultScreen) return;
         gameState.hands[role] = cards;
         renderAll();
       });
@@ -1549,6 +1565,7 @@ const firebaseConfig = {
           return;
         }
 
+        forceResultScreen = false;
         mode = 'online';
         myRole = saved.myRole;
         roomCode = saved.roomCode;
@@ -1586,6 +1603,8 @@ const firebaseConfig = {
       const hand1 = deck.splice(0, 6);
       const firstPlayer = pickRandomFirstPlayer();
       lastAnnouncedTurnKey = '';
+      forceResultScreen = false;
+      pendingCleanupRoomCode = '';
 
       gameState = {
         status: 'waiting',
@@ -1629,6 +1648,9 @@ const firebaseConfig = {
         statusEl.textContent = 'ログインに失敗しました。Firebase設定と匿名認証を確認してください。';
         return false;
       }
+
+      forceResultScreen = false;
+      pendingCleanupRoomCode = '';
 
       const roomRef = doc(db, 'rooms', code);
       const snap = await getDoc(roomRef);
@@ -1711,6 +1733,8 @@ const firebaseConfig = {
 
       if (isMatching) return;
       leaveOnlineRoom();
+      forceResultScreen = false;
+      pendingCleanupRoomCode = '';
       elGameOver.classList.add('hidden');
       gameState = initNewGameState();
       lastAnnouncedTurnKey = '';
@@ -1864,7 +1888,7 @@ const firebaseConfig = {
     }
 
     async function commitOnlineTurn(newLine, usedIndices) {
-      if (!db || !roomCode || !currentUser || !isMyTurn()) return false;
+      if (!db || !roomCode || !currentUser || !isMyTurn() || forceResultScreen) return false;
 
       const owner = myRole;
       const roomRef = doc(db, 'rooms', roomCode);
@@ -1958,9 +1982,7 @@ const firebaseConfig = {
       }
     }
 
-    function leaveOnlineRoom() {
-      const codeToMark = roomCode || activeRoomCodeForSync;
-      markRoomAsLeft(codeToMark);
+    function detachOnlineListenersOnly() {
       stopPresenceMonitors();
       if (unsubRoom) {
         unsubRoom();
@@ -1972,9 +1994,49 @@ const firebaseConfig = {
       lastAnnouncedTurnKey = '';
       isSubmitting = false;
       isMatching = false;
+    }
+
+    function leaveOnlineRoom() {
+      const codeToMark = roomCode || activeRoomCodeForSync;
+      markRoomAsLeft(codeToMark);
+      detachOnlineListenersOnly();
       roomCode = '';
       selIdxA = null;
       selIdxB = null;
+    }
+
+    async function finishGameByOpponentLeft() {
+      const targetCode = roomCode || activeRoomCodeForSync || pendingCleanupRoomCode;
+      pendingCleanupRoomCode = targetCode;
+      opponentLeftDismissed = true;
+      forceResultScreen = true;
+      gameState.status = 'finished';
+
+      // リアルタイム監視と切断タイマーを即座に停止し、ルーム画面へ戻らないようにする
+      markRoomAsLeft(targetCode);
+      detachOnlineListenersOnly();
+
+      const score1 = gameState.territories.filter(t => t.owner === 1).reduce((s, t) => s + t.area, 0);
+      const score2 = gameState.territories.filter(t => t.owner === 2).reduce((s, t) => s + t.area, 0);
+      renderHandsAndHud();
+      renderResultOverlay(score1, score2, true);
+    }
+
+    async function returnToLobbyFromResult() {
+      const targetCode = roomCode || activeRoomCodeForSync || pendingCleanupRoomCode;
+      forceResultScreen = false;
+      pendingCleanupRoomCode = '';
+      leaveOnlineRoom();
+      mode = 'local';
+      elWaiting.classList.add('hidden');
+      elOpponentLeft.classList.add('hidden');
+      elGameOver.classList.add('hidden');
+      document.getElementById('result-subtitle')?.classList.add('hidden');
+      elLobby.classList.remove('hidden');
+      renderAll();
+      if (targetCode) {
+        await cleanupOnlineRoom(targetCode);
+      }
     }
 
     // =========================================================================
@@ -2034,7 +2096,7 @@ const firebaseConfig = {
     });
 
     document.getElementById('btn-submit-line').addEventListener('click', async () => {
-      if (isSubmitting || !isMyTurn() || selIdxA === null || selIdxB === null) return;
+      if (isSubmitting || forceResultScreen || !isMyTurn() || selIdxA === null || selIdxB === null) return;
       const line = getSelectedLinePreview();
       if (!line || line.error) return;
       if (gameState.lines.some(l => l.key === line.key)) return;
@@ -2119,38 +2181,23 @@ const firebaseConfig = {
       } catch (_) {}
     });
 
-    document.getElementById('btn-finish-by-area').addEventListener('click', async () => {
-      const targetCode = roomCode;
-      opponentLeftDismissed = true;
-      document.getElementById('opponent-left-overlay').classList.add('hidden');
-      gameState.status = 'finished';
-      stopPresenceMonitors();
-      renderAll();
-      await cleanupOnlineRoom(targetCode);
-    });
+    document.getElementById('btn-finish-by-area').addEventListener('click', finishGameByOpponentLeft);
 
     document.getElementById('btn-rematch-random').addEventListener('click', async () => {
-      const prevCode = roomCode;
+      const prevCode = roomCode || pendingCleanupRoomCode;
       markRoomAsLeft(prevCode);
       leaveOnlineRoom();
       await cleanupOnlineRoom(prevCode);
       await startRandomMatch();
     });
 
-    document.getElementById('btn-left-back-lobby').addEventListener('click', async () => {
-      const prevCode = roomCode;
-      markRoomAsLeft(prevCode);
-      leaveOnlineRoom();
-      mode = 'local';
-      elWaiting.classList.add('hidden');
-      elGameOver.classList.add('hidden');
-      elLobby.classList.remove('hidden');
-      renderAll();
-      await cleanupOnlineRoom(prevCode);
-    });
+    document.getElementById('btn-left-back-lobby').addEventListener('click', returnToLobbyFromResult);
 
     document.getElementById('btn-local-mode').addEventListener('click', () => {
       leaveOnlineRoom();
+      forceResultScreen = false;
+      pendingCleanupRoomCode = '';
+      document.getElementById('result-subtitle')?.classList.add('hidden');
       mode = 'local';
       myRole = 1;
       gameState = initNewGameState();
@@ -2159,17 +2206,7 @@ const firebaseConfig = {
       renderAll();
     });
 
-    document.getElementById('btn-back-lobby').addEventListener('click', async () => {
-      const prevCode = roomCode;
-      markRoomAsLeft(prevCode);
-      leaveOnlineRoom();
-      mode = 'local';
-      elGameOver.classList.add('hidden');
-      elWaiting.classList.add('hidden');
-      elLobby.classList.remove('hidden');
-      renderAll();
-      await cleanupOnlineRoom(prevCode);
-    });
+    document.getElementById('btn-back-lobby').addEventListener('click', returnToLobbyFromResult);
 
     document.querySelector('.form-btn[data-form="y_ax"]')?.classList.add('ring-2', 'ring-sky-400', 'bg-slate-700');
     updateSoundButtonUI();
