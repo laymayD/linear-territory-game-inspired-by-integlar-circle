@@ -1141,6 +1141,7 @@ const firebaseConfig = {
       if (isAbandoned || explicitLeft || (oppLastSeen > 0 && elapsed >= DISCONNECT_AFTER_MS)) {
         banner.classList.add('hidden');
         if (btnSubmit) btnSubmit.disabled = true;
+        clearOnlineSession();
         if (!opponentLeftDismissed) {
           document.getElementById('opponent-left-desc').textContent = explicitLeft
             ? '相手がルームから退出しました。現在の面積で終了するか、再戦を選択してください。'
@@ -1453,32 +1454,34 @@ const firebaseConfig = {
 
       const myUid = currentUser.uid;
       const myQueueRef = doc(db, 'matchmaking', myUid);
-      const nowInit = Date.now();
+      const searchStartedAt = Date.now();
 
+      await deleteDoc(myQueueRef).catch(() => {});
       await setDoc(myQueueRef, {
         uid: myUid,
         status: 'waiting',
         roomCode: null,
-        updatedAt: nowInit
+        updatedAt: searchStartedAt,
+        matchedAt: 0
       });
 
       stopMatchListener();
       unsubMatch = onSnapshot(myQueueRef, async (snap) => {
         if (!isMatching || !snap.exists()) return;
         const data = snap.data();
-        if (data.status === 'matched' && data.roomCode) {
+        if (
+          data.status === 'matched' &&
+          data.roomCode &&
+          Number(data.matchedAt || 0) >= searchStartedAt
+        ) {
           const matchedCode = data.roomCode;
-          if (leftRoomCodes.has(matchedCode)) {
-            return;
-          }
+          if (leftRoomCodes.has(matchedCode)) return;
+
           const roomSnap = await getDoc(doc(db, 'rooms', matchedCode));
-          if (!roomSnap.exists() || roomSnap.data().status !== 'playing') {
-            return;
-          }
+          if (!roomSnap.exists() || roomSnap.data().status !== 'playing') return;
           const roomData = roomSnap.data();
-          if (roomData.hostUid !== myUid && roomData.guestUid !== myUid) {
-            return;
-          }
+          if (roomData.hostUid !== myUid && roomData.guestUid !== myUid) return;
+
           isMatching = false;
           stopMatchListener();
           const joined = await joinOnlineRoom(matchedCode);
@@ -1546,8 +1549,8 @@ const firebaseConfig = {
             leftBy: null
           });
 
-          tx.update(oppQueueRef, { status: 'matched', roomCode: code, updatedAt: now });
-          tx.update(myQueueRef, { status: 'matched', roomCode: code, updatedAt: now });
+          tx.update(oppQueueRef, { status: 'matched', roomCode: code, updatedAt: now, matchedAt: now });
+          tx.update(myQueueRef, { status: 'matched', roomCode: code, updatedAt: now, matchedAt: now });
         });
 
         isMatching = false;
