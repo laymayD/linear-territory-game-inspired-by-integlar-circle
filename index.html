@@ -457,6 +457,17 @@ const firebaseConfig = {
       }
     }
 
+    async function cleanupOnlineRoom(code) {
+      if (!db || !code) return;
+      const uid = currentUser?.uid;
+      try {
+        if (uid) {
+          await deleteDoc(doc(db, "rooms", code, "hands", uid)).catch(() => {});
+        }
+        await deleteDoc(doc(db, "rooms", code)).catch(() => {});
+      } catch (_) {}
+    }
+
     // =========================================================================
     // 2. トランプ・数式ユーティリティ
     // =========================================================================
@@ -1229,6 +1240,7 @@ const firebaseConfig = {
     window.addEventListener('pagehide', () => {
       if (mode === 'online' && roomCode) {
         sendBestEffortLeave(roomCode);
+        cleanupOnlineRoom(roomCode);
       }
     });
 
@@ -1818,38 +1830,33 @@ const firebaseConfig = {
     });
 
     document.getElementById('btn-finish-by-area').addEventListener('click', async () => {
+      const targetCode = roomCode;
       opponentLeftDismissed = true;
       document.getElementById('opponent-left-overlay').classList.add('hidden');
-      if (db && roomCode) {
-        await updateDoc(doc(db, 'rooms', roomCode), { status: 'finished' }).catch(() => {});
-      }
       gameState.status = 'finished';
       stopPresenceMonitors();
       renderAll();
+      await cleanupOnlineRoom(targetCode);
     });
 
     document.getElementById('btn-rematch-random').addEventListener('click', async () => {
       const prevCode = roomCode;
       markRoomAsLeft(prevCode);
-      if (db && prevCode) {
-        await updateDoc(doc(db, 'rooms', prevCode), { status: 'abandoned' }).catch(() => {});
-      }
       leaveOnlineRoom();
+      await cleanupOnlineRoom(prevCode);
       await startRandomMatch();
     });
 
-    document.getElementById('btn-left-back-lobby').addEventListener('click', () => {
+    document.getElementById('btn-left-back-lobby').addEventListener('click', async () => {
       const prevCode = roomCode;
       markRoomAsLeft(prevCode);
-      if (db && prevCode) {
-        sendBestEffortLeave(prevCode);
-      }
       leaveOnlineRoom();
       mode = 'local';
       elWaiting.classList.add('hidden');
       elGameOver.classList.add('hidden');
       elLobby.classList.remove('hidden');
       renderAll();
+      await cleanupOnlineRoom(prevCode);
     });
 
     document.getElementById('btn-local-mode').addEventListener('click', () => {
@@ -1862,18 +1869,16 @@ const firebaseConfig = {
       renderAll();
     });
 
-    document.getElementById('btn-back-lobby').addEventListener('click', () => {
+    document.getElementById('btn-back-lobby').addEventListener('click', async () => {
       const prevCode = roomCode;
       markRoomAsLeft(prevCode);
-      if (db && prevCode && gameState.status !== 'finished') {
-        sendBestEffortLeave(prevCode);
-      }
       leaveOnlineRoom();
       mode = 'local';
       elGameOver.classList.add('hidden');
       elWaiting.classList.add('hidden');
       elLobby.classList.remove('hidden');
       renderAll();
+      await cleanupOnlineRoom(prevCode);
     });
 
     document.querySelector('.form-btn[data-form="y_ax"]')?.classList.add('ring-2', 'ring-sky-400', 'bg-slate-700');
