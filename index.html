@@ -932,11 +932,13 @@ const firebaseConfig = {
       const deck = createShuffledDeck();
       const hand1 = deck.splice(0, 6);
       const hand2 = deck.splice(0, 6);
+      const firstPlayer = pickRandomFirstPlayer();
       return {
         status: 'playing',
-        firstPlayer: 1,
+        firstPlayer,
         turnNumber: 1,
-        currentPlayer: 1,
+        currentPlayer: firstPlayer,
+        movesCount: 0,
         deck,
         hands: { 1: hand1, 2: hand2 },
         handCounts: { 1: hand1.length, 2: hand2.length },
@@ -1237,7 +1239,7 @@ const firebaseConfig = {
       document.getElementById('opp-label').textContent = `相手 (P${opp}: ${opp === 1 ? '赤' : '青'})`;
 
       const oppCount = mode === 'online'
-        ? (gameState.handCounts?.[opp] ?? (gameState.hands[opp]?.length ?? 0))
+        ? (gameState.handCounts?.[opp] ?? (gameState.hands[opp]?.length ?? (gameState.status === 'playing' ? 6 : 0)))
         : (gameState.hands[opp]?.length ?? 0);
       document.getElementById('opp-hand-count').textContent = `手札: ${oppCount}枚`;
 
@@ -1838,7 +1840,7 @@ const firebaseConfig = {
             lines: [],
             territories: [],
             deck,
-            handCounts: { 1: hand1.length, 2: 0 },
+            handCounts: { 1: hand1.length, 2: 6 },
             lastSeen: { [myUid]: now, [oppUid]: now },
             leftBy: null
           });
@@ -2121,10 +2123,21 @@ const firebaseConfig = {
           while (gameState.hands[owner].length < 6 && gameState.deck.length > 0) {
             gameState.hands[owner].push(gameState.deck.shift());
           }
+          gameState.handCounts[owner] = gameState.hands[owner].length;
 
-          if (owner === 2) {
-            if (gameState.turnNumber >= MAX_TURNS) gameState.status = 'finished';
-            else gameState.turnNumber += 1;
+          const firstPlayer = (gameState.firstPlayer === 1 || gameState.firstPlayer === 2) ? gameState.firstPlayer : 1;
+          const currentMoves = Number(gameState.movesCount ?? gameState.lines.length - 1);
+          const nextMoves = currentMoves + 1;
+          const isSecondMoverOfRound = owner !== firstPlayer;
+          const nextTurn = isSecondMoverOfRound ? gameState.turnNumber + 1 : gameState.turnNumber;
+          const isFinished = nextMoves >= MAX_TURNS * 2 || nextTurn > MAX_TURNS;
+
+          gameState.movesCount = nextMoves;
+          if (isFinished) {
+            gameState.status = 'finished';
+            gameState.turnNumber = MAX_TURNS;
+          } else {
+            gameState.turnNumber = nextTurn;
           }
           gameState.currentPlayer = owner === 1 ? 2 : 1;
           selIdxA = null;
