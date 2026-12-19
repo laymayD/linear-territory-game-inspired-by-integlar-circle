@@ -23,17 +23,17 @@
       align-items: center;
       vertical-align: middle;
       line-height: 1.05;
-      margin: 0 0.12em;
+      margin: 0 0.14em;
       font-family: 'JetBrains Mono', monospace;
     }
     .math-frac-num {
       font-size: 0.76em;
-      padding: 0 0.18em 0.06em;
+      padding: 0 0.2em 0.06em;
       border-bottom: 1.5px solid currentColor;
     }
     .math-frac-den {
       font-size: 0.76em;
-      padding: 0.08em 0.18em 0;
+      padding: 0.08em 0.2em 0;
     }
     /* スマホは縦スクロール対応、PC(md以上)は16:9ステージを中央最大化 */
     .stage-responsive {
@@ -171,7 +171,7 @@
                 <ol class="list-decimal pl-5 mt-1 space-y-1">
                   <li>手札から2枚を選び、1枚目を <span class="font-mono-math text-amber-300">a</span>、2枚目を <span class="font-mono-math text-emerald-300">b</span> に割り当てます。</li>
                   <li>次の4つの形から1つを選び、<span class="font-mono-math text-slate-100">±</span> をそれぞれ <span class="font-mono-math text-slate-100">+</span> または <span class="font-mono-math text-slate-100">-</span> に設定して<strong class="text-white">グラフを1本だけ</strong>描きます。
-                    <div class="mt-1 grid grid-cols-2 gap-1 font-mono-math text-xs text-sky-200 bg-slate-900/80 border border-slate-700 rounded-lg p-2 items-center">
+                    <div class="mt-1 grid grid-cols-2 gap-1.5 font-mono-math text-xs text-sky-200 bg-slate-900/80 border border-slate-700 rounded-lg p-2.5 items-center">
                       <span>y = ±ax ± b</span>
                       <span class="inline-flex items-center">y = ±<span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span>x ± b</span>
                       <span>x = ±ay ± b</span>
@@ -549,8 +549,8 @@ const firebaseConfig = {
         }
         const now = audioCtx.currentTime;
         const notes = [
-          { freq: 659.25, start: 0, dur: 0.11 },     // E5
-          { freq: 880.00, start: 0.11, dur: 0.18 }    // A5
+          { freq: 659.25, start: 0, dur: 0.11 },
+          { freq: 880.00, start: 0.11, dur: 0.18 }
         ];
         notes.forEach(({ freq, start, dur }) => {
           const osc = audioCtx.createOscillator();
@@ -734,16 +734,14 @@ const firebaseConfig = {
         A = sA * aVal; B = -1; C = sB * bVal;
       } else if (form === 'y_inv') {
         if (aVal === 0) return {
-          error: `a=0 のため ${fractionHtml('1', 'a')} は選択できません（ゼロ除算）`,
-          errorText: 'a=0 のため 1/a は選択できません（ゼロ除算）'
+          error: `a=0 のため ${fractionHtml('1', 'a')} は選択できません（ゼロ除算）`
         };
         A = sA; B = -aVal; C = aVal * (sB * bVal);
       } else if (form === 'x_ay') {
         A = 1; B = -sA * aVal; C = -sB * bVal;
       } else if (form === 'x_inv') {
         if (aVal === 0) return {
-          error: `a=0 のため ${fractionHtml('1', 'a')} は選択できません（ゼロ除算）`,
-          errorText: 'a=0 のため 1/a は選択できません（ゼロ除算）'
+          error: `a=0 のため ${fractionHtml('1', 'a')} は選択できません（ゼロ除算）`
         };
         A = aVal; B = -sA; C = -aVal * (sB * bVal);
       }
@@ -760,30 +758,22 @@ const firebaseConfig = {
 
       const key = `${A},${B},${C}`;
       const signAStr = signA === '-' ? '-' : '';
-      let label = '';
       let labelHtml = '';
       if (form === 'y_ax') {
-        label = `y = ${signAStr}${aVal}x ${signB} ${bVal}`;
-        labelHtml = label;
-      }
-      if (form === 'y_inv') {
-        label = `y = ${signAStr}(1/${aVal})x ${signB} ${bVal}`;
+        labelHtml = `y = ${signAStr}${aVal}x ${signB} ${bVal}`;
+      } else if (form === 'y_inv') {
         labelHtml = `y = ${signAStr}${fractionHtml('1', aVal)}x ${signB} ${bVal}`;
-      }
-      if (form === 'x_ay') {
-        label = `x = ${signAStr}${aVal}y ${signB} ${bVal}`;
-        labelHtml = label;
-      }
-      if (form === 'x_inv') {
-        label = `x = ${signAStr}(1/${aVal})y ${signB} ${bVal}`;
+      } else if (form === 'x_ay') {
+        labelHtml = `x = ${signAStr}${aVal}y ${signB} ${bVal}`;
+      } else if (form === 'x_inv') {
         labelHtml = `x = ${signAStr}${fractionHtml('1', aVal)}y ${signB} ${bVal}`;
       }
 
-      return { A, B, C, key, label, labelHtml };
+      return { A, B, C, key, labelHtml };
     }
 
     // =========================================================================
-    // 3. 厳密な幾何計算エンジン（頂点フィルタ方式 + BOUND_EPS / DIST_EPS）
+    // 3. 厳密な幾何計算エンジン
     // =========================================================================
     const EPS = 1e-7;
 
@@ -1174,7 +1164,7 @@ const firebaseConfig = {
         setWarning('');
         btnSubmit.disabled = isSubmitting || !isMyTurn();
       }
-      elPreview.innerHTML = line.labelHtml || line.label;
+      elPreview.innerHTML = line.labelHtml;
     }
 
     function renderCardElement(card, idx) {
@@ -2012,7 +2002,6 @@ const firebaseConfig = {
       forceResultScreen = true;
       gameState.status = 'finished';
 
-      // リアルタイム監視と切断タイマーを即座に停止し、ルーム画面へ戻らないようにする
       markRoomAsLeft(targetCode);
       detachOnlineListenersOnly();
 
