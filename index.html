@@ -453,9 +453,9 @@
     // =========================================================================
     const SESSION_STORAGE_KEY = 'linear_game_session';
     const SOUND_STORAGE_KEY = 'linear_game_sound_enabled';
-    const HEARTBEAT_INTERVAL_MS = 15000;
-    const WARN_AFTER_MS = 15000;
-    const DISCONNECT_AFTER_MS = 35000;
+    const HEARTBEAT_INTERVAL_MS = 5000;
+    const WARN_AFTER_MS = 5000;
+    const DISCONNECT_AFTER_MS = 12000;
     const MATCH_STALE_MS = 120000;
     const leftRoomCodes = new Set();
 
@@ -1351,7 +1351,7 @@ const firebaseConfig = {
 
       disconnectCheckTimer = setInterval(() => {
         evaluateOpponentPresence();
-      }, 3000);
+      }, 1000);
     }
 
     function stopPresenceMonitors() {
