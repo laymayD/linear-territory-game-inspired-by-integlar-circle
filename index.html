@@ -334,26 +334,26 @@
     <div class="flex-1 flex flex-col md:flex-row w-full md:h-full md:overflow-hidden min-h-0">
 
       <!-- 【xy平面】スマホは画面上部に大きく表示、PCは左カラム -->
-      <div class="order-1 w-full md:w-[72%] h-[54dvh] min-h-[300px] md:h-full bg-slate-950 border-b md:border-b-0 md:border-r border-slate-700/80 flex flex-col p-2 md:p-1 relative shrink-0 min-w-0">
-        <div class="flex flex-nowrap items-center justify-between gap-1 mb-1 px-1 shrink-0 min-w-0 overflow-x-auto">
+      <div class="order-1 w-full md:w-[72%] h-[54dvh] min-h-[300px] md:h-full bg-slate-950 border-b md:border-b-0 md:border-r border-slate-700/80 flex flex-col p-2 md:p-1.5 relative shrink-0 min-w-0">
+        <div class="h-8 flex items-center justify-between gap-2 mb-1 px-1 shrink-0 min-w-0">
           <div class="flex items-center gap-1.5 shrink-0">
             <span id="badge-mode" class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-300">LOCAL</span>
             <span id="badge-room" class="hidden text-[11px] font-mono-math font-bold px-2 py-0.5 rounded bg-amber-950/80 border border-amber-500/50 text-amber-300">ROOM: ------</span>
           </div>
-          <div class="flex flex-nowrap items-center justify-end gap-1.5 text-[10px] sm:text-[11px] text-slate-400 min-w-0 shrink-0">
-            <span class="flex items-center gap-1 whitespace-nowrap"><span class="w-3 h-1 bg-red-500 rounded inline-block"></span>P1</span>
-            <span class="flex items-center gap-1 whitespace-nowrap"><span class="w-3 h-1 bg-blue-500 rounded inline-block"></span>P2</span>
+          <div class="flex items-center gap-1.5 text-[11px] text-slate-400 shrink-0">
+            <span class="hidden sm:flex items-center gap-1 whitespace-nowrap"><span class="w-3 h-1 bg-red-500 rounded inline-block"></span>P1</span>
+            <span class="hidden sm:flex items-center gap-1 whitespace-nowrap"><span class="w-3 h-1 bg-blue-500 rounded inline-block"></span>P2</span>
             <span class="hidden xl:inline text-slate-500 whitespace-nowrap">[-10, 10]</span>
             <button id="btn-open-rules" type="button" data-open-rules
-              class="text-[11px] font-bold px-2 py-0.5 rounded border border-sky-500/60 bg-sky-950/70 text-sky-200 hover:bg-sky-900/80 transition whitespace-nowrap shrink-0">
+              class="text-[11px] font-bold px-2 py-0.5 rounded border border-sky-500/60 bg-sky-950/70 text-sky-200 hover:bg-sky-900/80 transition whitespace-nowrap">
               ルール
             </button>
             <button id="btn-toggle-sound" type="button" aria-pressed="false"
-              class="text-[11px] font-bold px-2 py-0.5 rounded border border-emerald-500/60 bg-emerald-950/70 text-emerald-300 hover:bg-emerald-900/80 transition whitespace-nowrap shrink-0">
+              class="text-[11px] font-bold px-2 py-0.5 rounded border border-emerald-500/60 bg-emerald-950/70 text-emerald-300 hover:bg-emerald-900/80 transition whitespace-nowrap">
               通知音 ON
             </button>
             <button id="btn-exit-match" type="button"
-              class="text-[11px] font-bold px-2 py-0.5 rounded border border-rose-500/70 bg-rose-950/80 text-rose-200 hover:bg-rose-900/90 transition whitespace-nowrap shrink-0">
+              class="text-[11px] font-bold px-2 py-0.5 rounded border border-rose-500/70 bg-rose-950/80 text-rose-200 hover:bg-rose-900/90 transition whitespace-nowrap">
               終了
             </button>
           </div>
@@ -1067,17 +1067,19 @@
     function resizeCanvas() {
       const rect = elCanvasWrapper.getBoundingClientRect();
       const isPC = window.innerWidth >= 768;
-      const maxFitSize = Math.floor(Math.min(rect.width, rect.height) - 2);
-      const targetPlot = isPC ? Math.floor(window.innerHeight * 0.9) : maxFitSize;
-      const targetCanvasSize = isPC ? targetPlot + CANVAS_PAD * 2 : maxFitSize;
-      const size = Math.max(180, isPC ? Math.min(maxFitSize, targetCanvasSize) : maxFitSize);
+      // ヘッダー重複・余白を解消したうえで、PCは縦の90%（かつラッパー内に収まる最大値）を基準にする
+      const wrapperMax = Math.floor(Math.min(rect.width, rect.height) - 4);
+      const pcTarget = Math.floor(window.innerHeight * 0.9);
+      const size = Math.max(180, isPC ? Math.min(wrapperMax, Math.max(wrapperMax, pcTarget)) : wrapperMax);
+      const finalSize = isPC ? Math.min(rect.width - 4, Math.max(rect.height - 4, Math.min(wrapperMax, pcTarget))) : size;
+      const drawSize = isPC ? Math.max(180, Math.min(rect.width - 4, rect.height - 4)) : size;
       const dpr = window.devicePixelRatio || 1;
-      elCanvas.style.width = `${size}px`;
-      elCanvas.style.height = `${size}px`;
-      elCanvas.width = Math.max(100, Math.floor(size * dpr));
-      elCanvas.height = Math.max(100, Math.floor(size * dpr));
+      elCanvas.style.width = `${drawSize}px`;
+      elCanvas.style.height = `${drawSize}px`;
+      elCanvas.width = Math.max(100, Math.floor(drawSize * dpr));
+      elCanvas.height = Math.max(100, Math.floor(drawSize * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawPlane(size);
+      drawPlane(drawSize);
     }
 
     window.addEventListener('resize', resizeCanvas);
