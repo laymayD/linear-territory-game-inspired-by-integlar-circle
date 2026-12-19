@@ -150,7 +150,7 @@
     </div>
 
     <!-- ================= ルール説明モーダル ================= -->
-    <div id="rules-modal" class="hidden fixed md:absolute inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title">
+    <div id="rules-modal" class="hidden fixed md:absolute inset-0 z-[80] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title">
       <div class="bg-slate-800 border border-slate-500 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85dvh] flex flex-col overflow-hidden">
         <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-700 bg-slate-900/70 shrink-0">
           <h2 id="rules-modal-title" class="text-base sm:text-lg font-extrabold text-white">ルール説明</h2>
@@ -265,7 +265,7 @@
     </div>
 
     <!-- ================= ゲーム終了オーバーレイ ================= -->
-    <div id="gameover-overlay" class="hidden fixed md:absolute inset-0 z-50 bg-slate-900/90 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="gameover-overlay" class="hidden fixed md:absolute inset-0 z-[70] bg-slate-900/95 backdrop-blur-sm flex items-center justify-center p-4">
       <div class="bg-slate-800 border-2 border-slate-500 rounded-2xl p-6 sm:p-8 text-center shadow-2xl max-w-md w-full">
         <div class="text-xs font-bold tracking-widest text-slate-400 uppercase mb-1">GAME SET</div>
         <h2 id="winner-title" class="text-2xl sm:text-3xl font-extrabold mb-2">P1の勝利！</h2>
@@ -477,7 +477,7 @@
     let audioCtx = null;
     let soundEnabled = loadSoundEnabled();
 
-    // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+   // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
   apiKey: "AIzaSyA3ZSzUQbFOJU1GzWxp1DDUnI9xbyJ9bw4",
   authDomain: "game-b69f8.firebaseapp.com",
@@ -585,6 +585,7 @@ const firebaseConfig = {
     }
 
     function saveOnlineSession(code, role) {
+      if (forceResultScreen) return;
       try {
         sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ roomCode: code, myRole: role }));
       } catch (_) {}
@@ -640,6 +641,7 @@ const firebaseConfig = {
       }
       const handRef = doc(db, "rooms", targetRoomCode, "hands", currentUser.uid);
       unsubHand = onSnapshot(handRef, (snap) => {
+        if (forceResultScreen) return;
         if (snap.exists() && Array.isArray(snap.data().cards)) {
           onChange(snap.data().cards);
         }
@@ -1216,6 +1218,7 @@ const firebaseConfig = {
       if (subtitleEl) {
         subtitleEl.classList.toggle('hidden', !isOpponentLeftResult);
       }
+      elWaiting.classList.add('hidden');
       elOpponentLeft.classList.add('hidden');
       document.getElementById('disconnect-banner')?.classList.add('hidden');
       elGameOver.classList.remove('hidden');
@@ -1412,6 +1415,7 @@ const firebaseConfig = {
     // 8. オンライン通信処理（rooms + hands/{uid} + matchmaking/{uid} + 復帰）
     // =========================================================================
     function showWaitingOverlay(type, code = '') {
+      if (forceResultScreen) return;
       const titleEl = document.getElementById('waiting-title');
       const descEl = document.getElementById('waiting-desc');
       const codeBoxEl = document.getElementById('room-code-box');
@@ -1491,13 +1495,14 @@ const firebaseConfig = {
     });
 
     window.addEventListener('pagehide', () => {
-      if (mode === 'online' && roomCode) {
+      if (mode === 'online' && roomCode && !forceResultScreen) {
         sendBestEffortLeave(roomCode);
         cleanupOnlineRoom(roomCode);
       }
     });
 
     function attachRoomListener(code) {
+      if (forceResultScreen) return;
       activeRoomCodeForSync = code;
       if (unsubRoom) {
         unsubRoom();
@@ -1515,6 +1520,7 @@ const firebaseConfig = {
     }
 
     async function startOnlineHandSync(code, role, initialCards) {
+      if (forceResultScreen) return;
       myRole = role;
       roomCode = code;
       saveOnlineSession(code, role);
@@ -1530,6 +1536,7 @@ const firebaseConfig = {
     }
 
     async function restoreOnlineSessionIfAny() {
+      if (forceResultScreen) return;
       const saved = readOnlineSession();
       if (!saved || !db) return;
 
@@ -1539,12 +1546,12 @@ const firebaseConfig = {
       }
 
       const ok = await ensureAuth();
-      if (!ok || !currentUser) return;
+      if (!ok || !currentUser || forceResultScreen) return;
 
       try {
         const roomRef = doc(db, 'rooms', saved.roomCode);
         const snap = await getDoc(roomRef);
-        if (!snap.exists()) {
+        if (!snap.exists() || forceResultScreen) {
           clearOnlineSession();
           return;
         }
@@ -1555,19 +1562,20 @@ const firebaseConfig = {
           return;
         }
 
-        forceResultScreen = false;
         mode = 'online';
         myRole = saved.myRole;
         roomCode = saved.roomCode;
         applyRoomSnapshotData(data);
 
         const handSnap = await getDoc(doc(db, 'rooms', roomCode, 'hands', currentUser.uid));
+        if (forceResultScreen) return;
         if (handSnap.exists() && Array.isArray(handSnap.data().cards)) {
           gameState.hands[myRole] = handSnap.data().cards;
         }
         await startOnlineHandSync(roomCode, myRole, null);
         attachRoomListener(roomCode);
 
+        if (forceResultScreen) return;
         if (data.status === 'waiting' && myRole === 1) {
           showWaitingOverlay('room', roomCode);
         } else {
@@ -1750,7 +1758,7 @@ const firebaseConfig = {
 
       stopMatchListener();
       unsubMatch = onSnapshot(myQueueRef, async (snap) => {
-        if (!isMatching || !snap.exists()) return;
+        if (!isMatching || forceResultScreen || !snap.exists()) return;
         const data = snap.data();
         if (
           data.status === 'matched' &&
@@ -2002,6 +2010,7 @@ const firebaseConfig = {
       forceResultScreen = true;
       gameState.status = 'finished';
 
+      // 終了確定と同時にリスナー・タイマー・セッションを停止し、ルーム画面への復帰を遮断する
       markRoomAsLeft(targetCode);
       detachOnlineListenersOnly();
 
