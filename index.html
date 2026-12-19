@@ -446,7 +446,6 @@
       getDocs,
       runTransaction
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-	
 
     // =========================================================================
     // 1. グローバル設定・Firebase初期化
@@ -454,6 +453,7 @@
     const SESSION_STORAGE_KEY = 'linear_game_session';
     const SOUND_STORAGE_KEY = 'linear_game_sound_enabled';
     const HEARTBEAT_INTERVAL_MS = 5000;
+    const MATCH_HEARTBEAT_INTERVAL_MS = 5000;
     const WARN_AFTER_MS = 5000;
     const DISCONNECT_AFTER_MS = 12000;
     const MATCH_STALE_MS = 120000;
@@ -465,6 +465,7 @@
     let unsubRoom = null;
     let unsubHand = null;
     let unsubMatch = null;
+    let matchHeartbeatTimer = null;
     let activeRoomCodeForSync = '';
     let pendingCleanupRoomCode = '';
     let heartbeatTimer = null;
@@ -480,16 +481,16 @@
     let audioCtx = null;
     let soundEnabled = loadSoundEnabled();
 
-   // For Firebase JS SDK v7.20.0 and later, measurementId is optional
-const firebaseConfig = {
-  apiKey: "AIzaSyA3ZSzUQbFOJU1GzWxp1DDUnI9xbyJ9bw4",
-  authDomain: "game-b69f8.firebaseapp.com",
-  projectId: "game-b69f8",
-  storageBucket: "game-b69f8.firebasestorage.app",
-  messagingSenderId: "990416700233",
-  appId: "1:990416700233:web:d688417e657695cc46d098",
-  measurementId: "G-LV5J5XXZC1"
-};
+    // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+    const firebaseConfig = {
+      apiKey: "AIzaSyA3ZSzUQbFOJU1GzWxp1DDUnI9xbyJ9bw4",
+      authDomain: "game-b69f8.firebaseapp.com",
+      projectId: "game-b69f8",
+      storageBucket: "game-b69f8.firebasestorage.app",
+      messagingSenderId: "990416700233",
+      appId: "1:990416700233:web:d688417e657695cc46d098",
+      measurementId: "G-LV5J5XXZC1"
+    };
 
     try {
       const fbApp = initializeApp(firebaseConfig);
@@ -659,7 +660,23 @@ const firebaseConfig = {
       }
     }
 
+    function stopMatchHeartbeat() {
+      if (matchHeartbeatTimer) {
+        clearInterval(matchHeartbeatTimer);
+        matchHeartbeatTimer = null;
+      }
+    }
+
+    function startMatchHeartbeat(myQueueRef) {
+      stopMatchHeartbeat();
+      matchHeartbeatTimer = setInterval(() => {
+        if (!isMatching || !db || !currentUser || document.visibilityState !== 'visible') return;
+        updateDoc(myQueueRef, { updatedAt: Date.now() }).catch(() => {});
+      }, MATCH_HEARTBEAT_INTERVAL_MS);
+    }
+
     function stopMatchListener() {
+      stopMatchHeartbeat();
       if (unsubMatch) {
         unsubMatch();
         unsubMatch = null;
@@ -1644,7 +1661,8 @@ const firebaseConfig = {
       return true;
     }
 
-    async function joinOnlineRoom(code) {
+    async function joinOnlineRoom(code, options = {}) {
+      const { skipDeckMutation = false } = options;
       const statusEl = document.getElementById('lobby-status');
       const ok = await ensureAuth();
       if (!ok || !db || !currentUser) {
@@ -1666,6 +1684,26 @@ const firebaseConfig = {
       if (data.status === 'finished' || data.status === 'abandoned') {
         statusEl.textContent = 'この対戦はすでに終了しています。';
         return false;
+      }
+
+      if (data.status === 'playing' && data.hostUid && data.guestUid) {
+        const role = data.hostUid === currentUser.uid ? 1 : (data.guestUid === currentUser.uid ? 2 : 0);
+        if (!role) {
+          statusEl.textContent = 'このルームはすでに満員です。';
+          return false;
+        }
+        roomCode = code;
+        myRole = role;
+        saveOnlineSession(code, role);
+        applyRoomSnapshotData(data);
+        const handSnap = await getDoc(doc(db, 'rooms', code, 'hands', currentUser.uid));
+        const cards = handSnap.exists() && Array.isArray(handSnap.data().cards)
+          ? handSnap.data().cards
+          : (skipDeckMutation ? createShuffledDeck().splice(0, 6) : null);
+        await startOnlineHandSync(code, role, cards);
+        attachRoomListener(code);
+        renderAll();
+        return true;
       }
 
       if (data.hostUid === currentUser.uid) {
@@ -1760,6 +1798,7 @@ const firebaseConfig = {
         updatedAt: searchStartedAt,
         matchedAt: 0
       });
+      startMatchHeartbeat(myQueueRef);
 
       stopMatchListener();
       unsubMatch = onSnapshot(myQueueRef, async (snap) => {
@@ -1781,7 +1820,7 @@ const firebaseConfig = {
 
           isMatching = false;
           stopMatchListener();
-          const joined = await joinOnlineRoom(matchedCode);
+          const joined = await joinOnlineRoom(matchedCode, { skipDeckMutation: true });
           await deleteDoc(myQueueRef).catch(() => {});
           if (joined) {
             elWaiting.classList.add('hidden');
@@ -1802,7 +1841,7 @@ const firebaseConfig = {
           limit(20)
         );
         const snap = await getDocs(q);
-        const staleThreshold = Date.now() - 45000;
+        const staleThreshold = Date.now() - Math.min(MATCH_STALE_MS, 45000);
         const candidate = snap.docs.find(d => {
           if (d.id === myUid) return false;
           const updatedAt = Number(d.data()?.updatedAt || 0);
@@ -1872,8 +1911,9 @@ const firebaseConfig = {
         elWaiting.classList.add('hidden');
         elGameOver.classList.add('hidden');
         renderAll();
-      } catch (_) {
-        statusEl.textContent = '別のマッチングと競合しました。そのまま待機中...';
+      } catch (err) {
+        console.warn('Random match transaction failed:', err);
+        statusEl.textContent = `マッチング再試行中... (${err?.code || err?.message || 'retry'})`;
       }
     }
 
@@ -2026,7 +2066,7 @@ const firebaseConfig = {
       renderResultOverlay(score1, score2, true);
     }
 
-	function resetUiAndSelection() {
+    function resetUiAndSelection() {
       selIdxA = null;
       selIdxB = null;
       selForm = 'y_ax';
@@ -2291,7 +2331,7 @@ const firebaseConfig = {
 
     document.getElementById('btn-back-lobby').addEventListener('click', returnToLobbyFromResult);
 
-	window.__forceBackToLobby = () => {
+    window.__forceBackToLobby = () => {
       try {
         if (typeof returnToLobbyFromResult === 'function') {
           returnToLobbyFromResult();
@@ -2316,3 +2356,9 @@ const firebaseConfig = {
   </script>
 </body>
 </html>
+```[cite: 4]
+
+### 主な変更点
+* **`startMatchHeartbeat()` / `stopMatchHeartbeat()` を追加**：ランダム対戦の待機中も `matchmaking/{uid}` の `updatedAt` を5秒おきに更新し、停止時にクリアします[cite: 4]。
+* **`joinOnlineRoom()` のマッチ成立済みルート強化**：`runTransaction` で `hostUid` / `guestUid` と `deck` が確定済みの部屋に入る際、`skipDeckMutation: true` で山札を上書きしないようにしました[cite: 4]。
+* **`startRandomMatch()` の例外表示**：`catch` で `console.warn` とエラー種別を `#lobby-status` に表示し、競合やルール／インデックス不備を切り分けやすくしました[cite: 4]。
