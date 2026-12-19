@@ -2043,28 +2043,50 @@ const firebaseConfig = {
       }
     }
 
-    async function returnToLobbyFromResult() {
+    function forceReturnToLobbySync() {
       const targetCode = roomCode || activeRoomCodeForSync || pendingCleanupRoomCode;
       forceResultScreen = false;
       opponentLeftDismissed = false;
       pendingCleanupRoomCode = '';
 
-      leaveOnlineRoom();
+      try {
+        leaveOnlineRoom();
+      } catch (_) {}
+
       mode = 'local';
       myRole = 1;
-      gameState = initNewGameState();
-      resetUiAndSelection();
 
-      elWaiting.classList.add('hidden');
-      elOpponentLeft.classList.add('hidden');
-      elGameOver.classList.add('hidden');
+      try {
+        resetUiAndSelection();
+      } catch (_) {}
+
+      try {
+        gameState = initNewGameState();
+      } catch (_) {}
+
+      elWaiting?.classList.add('hidden');
+      elOpponentLeft?.classList.add('hidden');
+      elGameOver?.classList.add('hidden');
       document.getElementById('disconnect-banner')?.classList.add('hidden');
       document.getElementById('result-subtitle')?.classList.add('hidden');
+
       const lobbyStatus = document.getElementById('lobby-status');
       if (lobbyStatus) lobbyStatus.textContent = '';
-      elLobby.classList.remove('hidden');
-      renderAll();
 
+      if (elLobby) {
+        elLobby.classList.remove('hidden');
+        elLobby.style.display = '';
+      }
+
+      try {
+        renderAll();
+      } catch (_) {}
+
+      return targetCode;
+    }
+
+    async function returnToLobbyFromResult() {
+      const targetCode = forceReturnToLobbySync();
       if (targetCode) {
         cleanupOnlineRoom(targetCode).catch(() => {});
       }
@@ -2227,27 +2249,33 @@ const firebaseConfig = {
 
     document.getElementById('btn-rematch-random').addEventListener('click', async () => {
       const prevCode = roomCode || pendingCleanupRoomCode;
-      forceResultScreen = false;
-      opponentLeftDismissed = false;
-      pendingCleanupRoomCode = '';
-      resetUiAndSelection();
       markRoomAsLeft(prevCode);
       leaveOnlineRoom();
       await cleanupOnlineRoom(prevCode);
       await startRandomMatch();
     });
 
+    document.getElementById('btn-rematch-random').addEventListener('click', async () => {
+      ...
+    });
+
+    document.getElementById('btn-left-back-lobby')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      returnToLobbyFromResult();
+    });
+
+    document.getElementById('btn-local-mode').addEventListener('click', () => {
+      ...
+    });
+
     document.getElementById('btn-local-mode').addEventListener('click', () => {
       leaveOnlineRoom();
       forceResultScreen = false;
-      opponentLeftDismissed = false;
       pendingCleanupRoomCode = '';
       document.getElementById('result-subtitle')?.classList.add('hidden');
-      elGameOver.classList.add('hidden');
-      elOpponentLeft.classList.add('hidden');
       mode = 'local';
       myRole = 1;
-      resetUiAndSelection();
       gameState = initNewGameState();
       elLobby.classList.add('hidden');
       elWaiting.classList.add('hidden');
