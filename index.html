@@ -2048,19 +2048,25 @@ const firebaseConfig = {
       forceResultScreen = false;
       opponentLeftDismissed = false;
       pendingCleanupRoomCode = '';
+
       leaveOnlineRoom();
       mode = 'local';
+      myRole = 1;
       gameState = initNewGameState();
       resetUiAndSelection();
+
       elWaiting.classList.add('hidden');
       elOpponentLeft.classList.add('hidden');
       elGameOver.classList.add('hidden');
+      document.getElementById('disconnect-banner')?.classList.add('hidden');
       document.getElementById('result-subtitle')?.classList.add('hidden');
-      document.getElementById('lobby-status').textContent = '';
+      const lobbyStatus = document.getElementById('lobby-status');
+      if (lobbyStatus) lobbyStatus.textContent = '';
       elLobby.classList.remove('hidden');
       renderAll();
+
       if (targetCode) {
-        await cleanupOnlineRoom(targetCode);
+        cleanupOnlineRoom(targetCode).catch(() => {});
       }
     }
 
