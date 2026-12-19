@@ -257,9 +257,11 @@
           <button id="btn-rematch-random" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-bold py-2.5 rounded-xl transition">
             もう一度ランダム対戦
           </button>
-          <button id="btn-left-back-lobby" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl transition border border-slate-500">
-            ロビーに戻る
-          </button>
+          <button id="btn-left-back-lobby" type="button"
+  onclick="window.__forceBackToLobby?.()"
+  class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl transition border border-slate-500">
+  ロビーに戻る
+</button>
         </div>
       </div>
     </div>
@@ -444,6 +446,28 @@
       getDocs,
       runTransaction
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+	window.__forceBackToLobby = () => {
+      try {
+        if (typeof returnToLobbyFromResult === 'function') {
+          returnToLobbyFromResult();
+        }
+      } catch (_) {}
+      document.getElementById('opponent-left-overlay')?.classList.add('hidden');
+      document.getElementById('gameover-overlay')?.classList.add('hidden');
+      document.getElementById('waiting-overlay')?.classList.add('hidden');
+      document.getElementById('disconnect-banner')?.classList.add('hidden');
+      const lobby = document.getElementById('lobby-screen');
+      if (lobby) {
+        lobby.classList.remove('hidden');
+        lobby.style.display = '';
+      }
+    };
+
+    document.querySelector('.form-btn[data-form="y_ax"]')?.classList.add('ring-2', 'ring-sky-400', 'bg-slate-700');
+    updateSoundButtonUI();
+    gameState = initNewGameState();
+    renderAll();
+    restoreOnlineSessionIfAny();
 
     // =========================================================================
     // 1. グローバル設定・Firebase初期化
