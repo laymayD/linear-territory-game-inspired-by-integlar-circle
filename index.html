@@ -446,28 +446,7 @@
       getDocs,
       runTransaction
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-	window.__forceBackToLobby = () => {
-      try {
-        if (typeof returnToLobbyFromResult === 'function') {
-          returnToLobbyFromResult();
-        }
-      } catch (_) {}
-      document.getElementById('opponent-left-overlay')?.classList.add('hidden');
-      document.getElementById('gameover-overlay')?.classList.add('hidden');
-      document.getElementById('waiting-overlay')?.classList.add('hidden');
-      document.getElementById('disconnect-banner')?.classList.add('hidden');
-      const lobby = document.getElementById('lobby-screen');
-      if (lobby) {
-        lobby.classList.remove('hidden');
-        lobby.style.display = '';
-      }
-    };
-
-    document.querySelector('.form-btn[data-form="y_ax"]')?.classList.add('ring-2', 'ring-sky-400', 'bg-slate-700');
-    updateSoundButtonUI();
-    gameState = initNewGameState();
-    renderAll();
-    restoreOnlineSessionIfAny();
+	
 
     // =========================================================================
     // 1. グローバル設定・Firebase初期化
@@ -2273,14 +2252,14 @@ const firebaseConfig = {
 
     document.getElementById('btn-rematch-random').addEventListener('click', async () => {
       const prevCode = roomCode || pendingCleanupRoomCode;
+      forceResultScreen = false;
+      opponentLeftDismissed = false;
+      pendingCleanupRoomCode = '';
+      resetUiAndSelection();
       markRoomAsLeft(prevCode);
       leaveOnlineRoom();
       await cleanupOnlineRoom(prevCode);
       await startRandomMatch();
-    });
-
-    document.getElementById('btn-rematch-random').addEventListener('click', async () => {
-      ...
     });
 
     document.getElementById('btn-left-back-lobby')?.addEventListener('click', (e) => {
@@ -2290,16 +2269,16 @@ const firebaseConfig = {
     });
 
     document.getElementById('btn-local-mode').addEventListener('click', () => {
-      ...
-    });
-
-    document.getElementById('btn-local-mode').addEventListener('click', () => {
       leaveOnlineRoom();
       forceResultScreen = false;
+      opponentLeftDismissed = false;
       pendingCleanupRoomCode = '';
       document.getElementById('result-subtitle')?.classList.add('hidden');
+      elGameOver.classList.add('hidden');
+      elOpponentLeft.classList.add('hidden');
       mode = 'local';
       myRole = 1;
+      resetUiAndSelection();
       gameState = initNewGameState();
       elLobby.classList.add('hidden');
       elWaiting.classList.add('hidden');
@@ -2307,6 +2286,23 @@ const firebaseConfig = {
     });
 
     document.getElementById('btn-back-lobby').addEventListener('click', returnToLobbyFromResult);
+
+	window.__forceBackToLobby = () => {
+      try {
+        if (typeof returnToLobbyFromResult === 'function') {
+          returnToLobbyFromResult();
+        }
+      } catch (_) {}
+      document.getElementById('opponent-left-overlay')?.classList.add('hidden');
+      document.getElementById('gameover-overlay')?.classList.add('hidden');
+      document.getElementById('waiting-overlay')?.classList.add('hidden');
+      document.getElementById('disconnect-banner')?.classList.add('hidden');
+      const lobby = document.getElementById('lobby-screen');
+      if (lobby) {
+        lobby.classList.remove('hidden');
+        lobby.style.display = '';
+      }
+    };
 
     document.querySelector('.form-btn[data-form="y_ax"]')?.classList.add('ring-2', 'ring-sky-400', 'bg-slate-700');
     updateSoundButtonUI();
