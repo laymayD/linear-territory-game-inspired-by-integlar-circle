@@ -334,7 +334,7 @@
     <div class="flex-1 flex flex-col md:flex-row w-full md:h-full md:overflow-hidden min-h-0">
 
       <!-- 【xy平面】スマホは画面上部に大きく表示、PCは左カラム -->
-      <div class="order-1 w-full md:w-[56%] h-[54dvh] min-h-[300px] md:h-full bg-slate-950 border-b md:border-b-0 md:border-r border-slate-700/80 flex flex-col p-2.5 sm:p-3 relative shrink-0 min-w-0">
+      <div class="order-1 w-full md:w-[58%] h-[54dvh] min-h-[300px] md:h-full bg-slate-950 border-b md:border-b-0 md:border-r border-slate-700/80 flex flex-col p-2 md:p-1.5 relative shrink-0 min-w-0">
         <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1.5 px-1 shrink-0 min-w-0">
           <div class="flex items-center gap-1.5 shrink-0">
             <span id="badge-mode" class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-300">LOCAL</span>
@@ -386,7 +386,7 @@
       </div>
 
       <!-- 【コントロール・手札・山札エリア】スマホは下部に展開、PCは右カラム3段構成 -->
-      <div class="order-2 w-full md:w-[44%] md:h-full flex flex-col md:justify-between p-2.5 sm:p-3 gap-2 bg-slate-900 md:overflow-y-auto min-w-0 min-h-0">
+      <div class="order-2 w-full md:w-[42%] md:h-full flex flex-col md:justify-between p-2.5 sm:p-3 gap-2 bg-slate-900 md:overflow-y-auto min-w-0 min-h-0">
 
         <!-- 相手プレイヤー情報・手札（裏面のみ） -->
         <div class="order-1 bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 flex flex-col justify-between shrink-0">
@@ -1079,7 +1079,13 @@
 
     function resizeCanvas() {
       const rect = elCanvasWrapper.getBoundingClientRect();
-      const size = Math.max(180, Math.floor(Math.min(rect.width, rect.height) - 8));
+      const isPC = window.innerWidth >= 768;
+      // PC版: [-10,10] の一辺が画面縦幅の90%になるよう canvas サイズを逆算（余白 pad=28 を左右・上下に確保）
+      const pad = 28;
+      const targetPlot = isPC ? Math.floor(window.innerHeight * 0.9) : 0;
+      const targetCanvasSize = isPC ? targetPlot + pad * 2 : Infinity;
+      const maxFitSize = Math.floor(Math.min(rect.width, rect.height) - 4);
+      const size = Math.max(180, Math.min(maxFitSize, targetCanvasSize));
       const dpr = window.devicePixelRatio || 1;
       elCanvas.style.width = `${size}px`;
       elCanvas.style.height = `${size}px`;
