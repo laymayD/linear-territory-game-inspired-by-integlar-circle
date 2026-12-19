@@ -309,24 +309,37 @@
     </div>
 
     <!-- ================= ゲーム終了オーバーレイ ================= -->
-    <div id="gameover-overlay" class="hidden fixed inset-0 z-[70] bg-slate-900/95 backdrop-blur-sm flex items-center justify-center p-4">
-      <div class="bg-slate-800 border-2 border-slate-500 rounded-2xl p-6 sm:p-8 text-center shadow-2xl max-w-md w-full">
-        <div class="text-xs font-bold tracking-widest text-slate-400 uppercase mb-1">GAME SET</div>
-        <h2 id="winner-title" class="text-2xl sm:text-3xl font-extrabold mb-2">P1の勝利！</h2>
-        <p id="result-subtitle" class="text-xs text-slate-300 mb-4 hidden">相手離脱のため現在の面積で集計しました。「ロビーに戻る」を押すまでこの画面を維持します。</p>
-        <div class="grid grid-cols-2 gap-4 mb-6">
-          <div class="bg-red-950/60 border border-red-500/60 rounded-xl p-3">
-            <div class="text-xs text-red-300 font-bold">P1 (赤)</div>
-            <div id="final-score-p1" class="font-mono-math text-2xl font-extrabold text-red-400">0.00</div>
+    <div id="gameover-overlay" class="hidden fixed inset-0 z-[70] bg-slate-900/95 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+      <div class="bg-slate-800 border-2 border-slate-500 rounded-2xl p-4 sm:p-6 shadow-2xl max-w-4xl w-full my-auto">
+        <div class="flex flex-col md:flex-row items-center gap-5 md:gap-6">
+          <!-- 最終盤面（xy平面） -->
+          <div class="w-full md:w-[56%] flex flex-col items-center">
+            <div class="text-[11px] font-bold text-slate-300 mb-1.5">最終盤面（獲得陣地・直線）</div>
+            <div id="gameover-canvas-wrapper" class="w-full aspect-square max-h-[58dvh] flex items-center justify-center">
+              <canvas id="gameover-plane-canvas" class="rounded-lg bg-white shadow-inner"></canvas>
+            </div>
           </div>
-          <div class="bg-blue-950/60 border border-blue-500/60 rounded-xl p-3">
-            <div class="text-xs text-blue-300 font-bold">P2 (青)</div>
-            <div id="final-score-p2" class="font-mono-math text-2xl font-extrabold text-blue-400">0.00</div>
+
+          <!-- 勝敗・スコア・操作 -->
+          <div class="w-full md:w-[44%] text-center flex flex-col justify-center">
+            <div class="text-xs font-bold tracking-widest text-slate-400 uppercase mb-1">GAME SET</div>
+            <h2 id="winner-title" class="text-2xl sm:text-3xl font-extrabold mb-2">P1の勝利！</h2>
+            <p id="result-subtitle" class="text-xs text-slate-300 mb-4 hidden">相手離脱のため現在の面積で集計しました。「ロビーに戻る」を押すまでこの画面を維持します。</p>
+            <div class="grid grid-cols-2 gap-3 sm:gap-4 mb-5">
+              <div class="bg-red-950/60 border border-red-500/60 rounded-xl p-3">
+                <div class="text-xs text-red-300 font-bold">P1 (赤)</div>
+                <div id="final-score-p1" class="font-mono-math text-2xl font-extrabold text-red-400">0.00</div>
+              </div>
+              <div class="bg-blue-950/60 border border-blue-500/60 rounded-xl p-3">
+                <div class="text-xs text-blue-300 font-bold">P2 (青)</div>
+                <div id="final-score-p2" class="font-mono-math text-2xl font-extrabold text-blue-400">0.00</div>
+              </div>
+            </div>
+            <button id="btn-back-lobby" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl transition border border-slate-500">
+              ロビーに戻る
+            </button>
           </div>
         </div>
-        <button id="btn-back-lobby" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl transition border border-slate-500">
-          ロビーに戻る
-        </button>
       </div>
     </div>
 
@@ -1067,12 +1080,9 @@
     function resizeCanvas() {
       const rect = elCanvasWrapper.getBoundingClientRect();
       const isPC = window.innerWidth >= 768;
-      // ヘッダー重複・余白を解消したうえで、PCは縦の90%（かつラッパー内に収まる最大値）を基準にする
       const wrapperMax = Math.floor(Math.min(rect.width, rect.height) - 4);
       const pcTarget = Math.floor(window.innerHeight * 0.9);
-      const size = Math.max(180, isPC ? Math.min(wrapperMax, Math.max(wrapperMax, pcTarget)) : wrapperMax);
-      const finalSize = isPC ? Math.min(rect.width - 4, Math.max(rect.height - 4, Math.min(wrapperMax, pcTarget))) : size;
-      const drawSize = isPC ? Math.max(180, Math.min(rect.width - 4, rect.height - 4)) : size;
+      const drawSize = Math.max(180, isPC ? Math.min(wrapperMax, pcTarget) : wrapperMax);
       const dpr = window.devicePixelRatio || 1;
       elCanvas.style.width = `${drawSize}px`;
       elCanvas.style.height = `${drawSize}px`;
@@ -1082,7 +1092,12 @@
       drawPlane(drawSize);
     }
 
-    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      if (!elGameOver.classList.contains('hidden')) {
+        renderResultBoardCanvas();
+      }
+    });
 
     function worldToScreen(x, y, size) {
       const pad = CANVAS_PAD;
@@ -1093,7 +1108,7 @@
       };
     }
 
-    function drawSingleLineOnCanvas(line, size, strokeStyle, lineWidth, dashed = false) {
+    function drawSingleLineOnCanvas(line, size, strokeStyle, lineWidth, dashed = false, targetCtx = ctx) {
       const pad = CANVAS_PAD;
       const plot = size - pad * 2;
       const pts = [];
@@ -1121,101 +1136,23 @@
       const s1 = worldToScreen(p1.x, p1.y, size);
       const s2 = worldToScreen(p2.x, p2.y, size);
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(pad, pad, plot, plot);
-      ctx.clip();
-      ctx.beginPath();
-      if (dashed) ctx.setLineDash([7, 5]);
-      ctx.moveTo(s1.sx, s1.sy);
-      ctx.lineTo(s2.sx, s2.sy);
-      ctx.strokeStyle = strokeStyle;
-      ctx.lineWidth = lineWidth;
-      ctx.stroke();
-      ctx.restore();
+      targetCtx.save();
+      targetCtx.beginPath();
+      targetCtx.rect(pad, pad, plot, plot);
+      targetCtx.clip();
+      targetCtx.beginPath();
+      if (dashed) targetCtx.setLineDash([7, 5]);
+      targetCtx.moveTo(s1.sx, s1.sy);
+      targetCtx.lineTo(s2.sx, s2.sy);
+      targetCtx.strokeStyle = strokeStyle;
+      targetCtx.lineWidth = lineWidth;
+      targetCtx.stroke();
+      targetCtx.restore();
     }
 
     function drawPlane(size) {
       if (!size) size = parseFloat(elCanvas.style.width) || 400;
-      const pad = CANVAS_PAD;
-      const plot = size - pad * 2;
-
-      ctx.clearRect(0, 0, size, size);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, size, size);
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(pad, pad, plot, plot);
-      ctx.clip();
-      for (const t of gameState.territories) {
-        ctx.beginPath();
-        t.poly.forEach((p, idx) => {
-          const s = worldToScreen(p.x, p.y, size);
-          if (idx === 0) ctx.moveTo(s.sx, s.sy);
-          else ctx.lineTo(s.sx, s.sy);
-        });
-        ctx.closePath();
-        ctx.fillStyle = t.owner === 1 ? 'rgba(239, 68, 68, 0.35)' : 'rgba(59, 130, 246, 0.35)';
-        ctx.fill();
-      }
-      ctx.restore();
-
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 1;
-      for (let i = -10; i <= 10; i++) {
-        const vx = worldToScreen(i, 0, size).sx;
-        const hy = worldToScreen(0, i, size).sy;
-        ctx.beginPath(); ctx.moveTo(vx, pad); ctx.lineTo(vx, pad + plot); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(pad, hy); ctx.lineTo(pad + plot, hy); ctx.stroke();
-      }
-
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(pad, pad, plot, plot);
-
-      const ox = worldToScreen(0, 0, size).sx;
-      const oy = worldToScreen(0, 0, size).sy;
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.moveTo(pad, oy); ctx.lineTo(pad + plot, oy); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(ox, pad); ctx.lineTo(ox, pad + plot); ctx.stroke();
-
-      ctx.fillStyle = '#475569';
-      ctx.font = 'bold 10px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      for (let i = -10; i <= 10; i += 2) {
-        if (i === 0) continue;
-        const vx = worldToScreen(i, 0, size).sx;
-        ctx.fillText(String(i), vx, oy + 12);
-      }
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      for (let i = -10; i <= 10; i += 2) {
-        if (i === 0) continue;
-        const hy = worldToScreen(0, i, size).sy;
-        ctx.fillText(String(i), ox - 5, hy);
-      }
-
-      let lastIdxP1 = -1, lastIdxP2 = -1;
-      gameState.lines.forEach((l, idx) => {
-        if (l.owner === 1) lastIdxP1 = idx;
-        else lastIdxP2 = idx;
-      });
-      gameState.lines.forEach((l, idx) => {
-        const isLast = (l.owner === 1 && idx === lastIdxP1) || (l.owner === 2 && idx === lastIdxP2);
-        const color = l.owner === 1
-          ? (isLast ? '#dc2626' : 'rgba(239, 68, 68, 0.35)')
-          : (isLast ? '#2563eb' : 'rgba(59, 130, 246, 0.35)');
-        drawSingleLineOnCanvas(l, size, color, isLast ? 3 : 1.5, false);
-      });
-
-      const preview = getSelectedLinePreview();
-      if (preview && !preview.error) {
-        const owner = getActiveViewer();
-        const previewColor = owner === 1 ? 'rgba(220, 38, 38, 0.75)' : 'rgba(37, 99, 235, 0.75)';
-        drawSingleLineOnCanvas(preview, size, previewColor, 2.5, true);
-      }
+      drawBoardOnTarget(elCanvas, ctx, size, true);
     }
 
     // =========================================================================
@@ -1311,6 +1248,109 @@
       return btn;
     }
 
+    function drawBoardOnTarget(targetCanvas, targetCtx, size, includePreview = false) {
+      if (!targetCanvas || !targetCtx) return;
+      const pad = CANVAS_PAD;
+      const plot = size - pad * 2;
+
+      targetCtx.clearRect(0, 0, size, size);
+      targetCtx.fillStyle = '#ffffff';
+      targetCtx.fillRect(0, 0, size, size);
+
+      targetCtx.save();
+      targetCtx.beginPath();
+      targetCtx.rect(pad, pad, plot, plot);
+      targetCtx.clip();
+      for (const t of gameState.territories) {
+        targetCtx.beginPath();
+        t.poly.forEach((p, idx) => {
+          const s = worldToScreen(p.x, p.y, size);
+          if (idx === 0) targetCtx.moveTo(s.sx, s.sy);
+          else targetCtx.lineTo(s.sx, s.sy);
+        });
+        targetCtx.closePath();
+        targetCtx.fillStyle = t.owner === 1 ? 'rgba(239, 68, 68, 0.35)' : 'rgba(59, 130, 246, 0.35)';
+        targetCtx.fill();
+      }
+      targetCtx.restore();
+
+      targetCtx.strokeStyle = '#e2e8f0';
+      targetCtx.lineWidth = 1;
+      for (let i = -10; i <= 10; i++) {
+        const vx = worldToScreen(i, 0, size).sx;
+        const hy = worldToScreen(0, i, size).sy;
+        targetCtx.beginPath(); targetCtx.moveTo(vx, pad); targetCtx.lineTo(vx, pad + plot); targetCtx.stroke();
+        targetCtx.beginPath(); targetCtx.moveTo(pad, hy); targetCtx.lineTo(pad + plot, hy); targetCtx.stroke();
+      }
+
+      targetCtx.strokeStyle = '#94a3b8';
+      targetCtx.lineWidth = 1.5;
+      targetCtx.strokeRect(pad, pad, plot, plot);
+
+      const ox = worldToScreen(0, 0, size).sx;
+      const oy = worldToScreen(0, 0, size).sy;
+      targetCtx.strokeStyle = '#334155';
+      targetCtx.lineWidth = 1.8;
+      targetCtx.beginPath(); targetCtx.moveTo(pad, oy); targetCtx.lineTo(pad + plot, oy); targetCtx.stroke();
+      targetCtx.beginPath(); targetCtx.moveTo(ox, pad); targetCtx.lineTo(ox, pad + plot); targetCtx.stroke();
+
+      targetCtx.fillStyle = '#475569';
+      targetCtx.font = 'bold 10px Inter, sans-serif';
+      targetCtx.textAlign = 'center';
+      for (let i = -10; i <= 10; i += 2) {
+        if (i === 0) continue;
+        const vx = worldToScreen(i, 0, size).sx;
+        targetCtx.fillText(String(i), vx, oy + 12);
+      }
+      targetCtx.textAlign = 'right';
+      targetCtx.textBaseline = 'middle';
+      for (let i = -10; i <= 10; i += 2) {
+        if (i === 0) continue;
+        const hy = worldToScreen(0, i, size).sy;
+        targetCtx.fillText(String(i), ox - 5, hy);
+      }
+
+      let lastIdxP1 = -1, lastIdxP2 = -1;
+      gameState.lines.forEach((l, idx) => {
+        if (l.owner === 1) lastIdxP1 = idx;
+        else lastIdxP2 = idx;
+      });
+      gameState.lines.forEach((l, idx) => {
+        const isLast = (l.owner === 1 && idx === lastIdxP1) || (l.owner === 2 && idx === lastIdxP2);
+        const color = l.owner === 1
+          ? (isLast ? '#dc2626' : 'rgba(239, 68, 68, 0.35)')
+          : (isLast ? '#2563eb' : 'rgba(59, 130, 246, 0.35)');
+        drawSingleLineOnCanvas(l, size, color, isLast ? 3 : 1.5, false, targetCtx);
+      });
+
+      if (includePreview) {
+        const preview = getSelectedLinePreview();
+        if (preview && !preview.error) {
+          const owner = getActiveViewer();
+          const previewColor = owner === 1 ? 'rgba(220, 38, 38, 0.75)' : 'rgba(37, 99, 235, 0.75)';
+          drawSingleLineOnCanvas(preview, size, previewColor, 2.5, true, targetCtx);
+        }
+      }
+    }
+
+    function renderResultBoardCanvas() {
+      const resultCanvas = document.getElementById('gameover-plane-canvas');
+      const wrapper = document.getElementById('gameover-canvas-wrapper');
+      if (!resultCanvas || !wrapper) return;
+      const rect = wrapper.getBoundingClientRect();
+      const base = Math.min(rect.width || 360, rect.height || 360);
+      const size = Math.max(200, Math.floor(base - 4));
+      const dpr = window.devicePixelRatio || 1;
+      const rCtx = resultCanvas.getContext('2d');
+      resultCanvas.style.width = `${size}px`;
+      resultCanvas.style.height = `${size}px`;
+      resultCanvas.width = Math.max(100, Math.floor(size * dpr));
+      resultCanvas.height = Math.max(100, Math.floor(size * dpr));
+      rCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      drawBoardOnTarget(resultCanvas, rCtx, size, false);
+    }
+
     function renderResultOverlay(score1, score2, isOpponentLeftResult = false) {
       document.getElementById('final-score-p1').textContent = score1.toFixed(2);
       document.getElementById('final-score-p2').textContent = score2.toFixed(2);
@@ -1325,6 +1365,7 @@
       elOpponentLeft.classList.add('hidden');
       document.getElementById('disconnect-banner')?.classList.add('hidden');
       elGameOver.classList.remove('hidden');
+      requestAnimationFrame(() => renderResultBoardCanvas());
     }
 
     function renderHandsAndHud() {
