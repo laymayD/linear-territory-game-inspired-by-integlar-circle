@@ -1401,7 +1401,7 @@ const firebaseConfig = {
         if (!opponentLeftDismissed) {
           document.getElementById('opponent-left-desc').textContent = explicitLeft
             ? '相手がルームから退出しました。現在の面積で終了するか、再戦を選択してください。'
-            : '一定時間（35秒）相手の通信が確認できませんでした。';
+            : `一定時間（${Math.round(DISCONNECT_AFTER_MS / 1000)}秒）相手の通信が確認できませんでした。`;
           modal.classList.remove('hidden');
         }
         return;
@@ -1770,11 +1770,17 @@ const firebaseConfig = {
           data.roomCode &&
           Number(data.matchedAt || 0) >= searchStartedAt
         ) {
+          const matchedCode = data.roomCode;
+          if (leftRoomCodes.has(matchedCode)) return;
+
           const roomSnap = await getDoc(doc(db, 'rooms', matchedCode));
           if (!roomSnap.exists()) return;
           const roomData = roomSnap.data();
           if (roomData.status !== 'playing' || !roomData.hostUid || !roomData.guestUid) return;
           if (roomData.hostUid !== myUid && roomData.guestUid !== myUid) return;
+
+          isMatching = false;
+          stopMatchListener();
           const joined = await joinOnlineRoom(matchedCode);
           await deleteDoc(myQueueRef).catch(() => {});
           if (joined) {
@@ -1795,12 +1801,18 @@ const firebaseConfig = {
           where('status', '==', 'waiting'),
           limit(20)
         );
-       const staleThreshold = Date.now() - 45000;
+        const snap = await getDocs(q);
+        const staleThreshold = Date.now() - 45000;
         const candidate = snap.docs.find(d => {
           if (d.id === myUid) return false;
           const updatedAt = Number(d.data()?.updatedAt || 0);
           return updatedAt >= staleThreshold;
         });
+
+        if (!candidate) {
+          statusEl.textContent = 'ランダム対戦相手を検索中...';
+          return;
+        }
 
         const oppUid = candidate.id;
         const oppQueueRef = doc(db, 'matchmaking', oppUid);
