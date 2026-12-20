@@ -1378,8 +1378,18 @@
       document.getElementById('final-score-p2').textContent = score2.toFixed(2);
       const winnerTitle = document.getElementById('winner-title');
       const subtitleEl = document.getElementById('result-subtitle');
-      if (Math.abs(score1 - score2) < 1e-4) winnerTitle.textContent = '引き分け！';
-      else winnerTitle.textContent = score1 > score2 ? 'P1 (赤) の勝利！' : 'P2 (青) の勝利！';
+      if (Math.abs(score1 - score2) < 1e-4) {
+        winnerTitle.textContent = '引き分け！';
+      } else {
+        const winnerRole = score1 > score2 ? 1 : 2;
+        if (mode === 'online') {
+          winnerTitle.textContent = winnerRole === myRole ? 'あなたの勝利' : '相手の勝利';
+        } else if (mode === 'cpu') {
+          winnerTitle.textContent = winnerRole === myRole ? 'あなたの勝利' : '相手（CPU）の勝利';
+        } else {
+          winnerTitle.textContent = winnerRole === 1 ? 'P1 (赤) の勝利！' : 'P2 (青) の勝利！';
+        }
+      }
       if (subtitleEl) {
         subtitleEl.classList.toggle('hidden', !isOpponentLeftResult);
       }
