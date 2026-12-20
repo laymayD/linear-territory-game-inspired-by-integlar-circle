@@ -162,8 +162,9 @@
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <select id="select-cpu-difficulty" class="bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-100 focus:outline-none focus:border-amber-400">
-                <option value="easy">ふつう (Easy)</option>
-                <option value="normal" selected>つよい (Normal)</option>
+                <option value="lv1">レベル1（Lv.1）</option>
+                <option value="lv2" selected>レベル2（Lv.2）</option>
+                <option value="lv3">レベル3（Lv.3）</option>
               </select>
               <button id="btn-cpu-mode" class="bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 px-4 rounded-lg transition whitespace-nowrap shadow">
                 CPUと対戦
@@ -1073,7 +1074,7 @@
         });
         if (overlapsExisting) continue;
 
-        newTerritories.push({ owner, poly: cell, area, centroid: c });ly: cell, area, centroid: c });
+        newTerritories.push({ owner, poly: cell, area, centroid: c });
       }
       return newTerritories;
     }
@@ -1086,7 +1087,7 @@
     let mode = 'local'; // 'local' | 'online' | 'cpu'
     let myRole = 1;
     let cpuRole = 2;
-    let cpuDifficulty = 'normal'; // 'easy' | 'normal'
+    let cpuDifficulty = 'lv2'; // 'lv1' | 'lv2' | 'lv3'
     let cpuTimer = null;
     let roomCode = '';
 
@@ -1717,7 +1718,8 @@
         badgeRoom.textContent = `ROOM: ${roomCode || '------'}`;
         badgeRoom.classList.remove('hidden');
       } else if (mode === 'cpu') {
-        badgeMode.textContent = `CPU:${cpuDifficulty.toUpperCase()}`;
+        const cpuLvLabel = cpuDifficulty === 'lv1' ? 'Lv.1' : cpuDifficulty === 'lv3' ? 'Lv.3' : 'Lv.2';
+        badgeMode.textContent = `CPU:${cpuLvLabel}`;
         badgeRoom.classList.add('hidden');
       } else {
         badgeMode.textContent = 'LOCAL';
@@ -1822,11 +1824,17 @@
 
       if (candidates.length === 0) return null;
 
-      if (cpuDifficulty === 'easy') {
+      if (cpuDifficulty === 'lv1') {
         return candidates[Math.floor(Math.random() * candidates.length)];
       }
 
       candidates.sort((a, b) => b.score - a.score);
+
+      if (cpuDifficulty === 'lv3') {
+        return candidates[0];
+      }
+
+      // lv2: 上位候補からランダム選択
       const topPool = candidates.slice(0, Math.min(3, candidates.length));
       return topPool[Math.floor(Math.random() * topPool.length)];
     }
@@ -2878,7 +2886,7 @@
       mode = 'cpu';
       myRole = 1;
       cpuRole = 2;
-      cpuDifficulty = document.getElementById('select-cpu-difficulty')?.value || 'normal';
+      cpuDifficulty = document.getElementById('select-cpu-difficulty')?.value || 'lv2';
       resetUiAndSelection();
       gameState = initNewGameState();
       elLobby.classList.add('hidden');
