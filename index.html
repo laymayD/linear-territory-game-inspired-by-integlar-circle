@@ -257,6 +257,57 @@
       </div>
     </div>
 
+<!-- ================= 描画済み関数一覧モーダル ================= -->
+    <div id="lines-modal" class="hidden fixed inset-0 z-[82] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5" role="dialog" aria-modal="true" aria-labelledby="lines-modal-title">
+      <div class="bg-slate-800 border border-slate-500 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88dvh] flex flex-col overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-700 bg-slate-900/70 shrink-0">
+          <div>
+            <h2 id="lines-modal-title" class="text-base sm:text-lg font-extrabold text-white">描画済みの関数一覧</h2>
+            <p class="text-[11px] text-slate-400">ターン経過順（自分・相手別）と現在の盤面</p>
+          </div>
+          <button id="btn-close-lines-modal" type="button" class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 border border-slate-500 transition">
+            閉じる
+          </button>
+        </div>
+
+        <div class="p-4 sm:p-5 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+          <!-- 左：現在の盤面 -->
+          <div class="bg-slate-900/70 border border-slate-700 rounded-xl p-3 flex flex-col items-center">
+            <div class="w-full flex items-center justify-between text-xs font-bold text-slate-300 mb-2">
+              <span>現在の盤面</span>
+              <span class="font-mono-math text-[11px] text-slate-400">計 <span id="lines-modal-total-count">0</span> 本</span>
+            </div>
+            <div id="lines-modal-canvas-wrapper" class="w-full aspect-square max-h-[46dvh] flex items-center justify-center">
+              <canvas id="lines-modal-canvas" class="rounded-lg bg-white shadow-inner"></canvas>
+            </div>
+          </div>
+
+          <!-- 右：自分・相手に分けた関数一覧 -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-3">
+            <div class="bg-red-950/30 border border-red-500/40 rounded-xl p-3">
+              <div class="flex items-center justify-between mb-2">
+                <h3 id="lines-self-heading" class="text-xs sm:text-sm font-extrabold text-red-300">自分が描画した関数</h3>
+                <span id="lines-self-count" class="text-[11px] font-mono-math text-red-200/80">0本</span>
+              </div>
+              <ol id="lines-self-list" class="space-y-1.5 text-xs font-mono-math text-slate-100 max-h-[26dvh] overflow-y-auto pr-1">
+                <li class="text-slate-400 font-sans">まだ描画されていません</li>
+              </ol>
+            </div>
+
+            <div class="bg-blue-950/30 border border-blue-500/40 rounded-xl p-3">
+              <div class="flex items-center justify-between mb-2">
+                <h3 id="lines-opp-heading" class="text-xs sm:text-sm font-extrabold text-blue-300">相手が描画した関数</h3>
+                <span id="lines-opp-count" class="text-[11px] font-mono-math text-blue-200/80">0本</span>
+              </div>
+              <ol id="lines-opp-list" class="space-y-1.5 text-xs font-mono-math text-slate-100 max-h-[26dvh] overflow-y-auto pr-1">
+                <li class="text-slate-400 font-sans">まだ描画されていません</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- ================= 終了・離脱確認モーダル ================= -->
     <div id="exit-confirm-modal" class="hidden fixed inset-0 z-[85] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="exit-confirm-title">
       <div class="bg-slate-800 border-2 border-rose-500/70 rounded-2xl shadow-2xl max-w-md w-full p-6 text-center">
@@ -397,6 +448,10 @@
             <button id="btn-open-rules" type="button" data-open-rules
               class="text-[11px] font-bold px-2 py-0.5 rounded border border-sky-500/60 bg-sky-950/70 text-sky-200 hover:bg-sky-900/80 transition whitespace-nowrap">
               ルール
+            </button>
+            <button id="btn-open-lines-modal" type="button"
+              class="text-[11px] font-bold px-2 py-0.5 rounded border border-amber-500/60 bg-amber-950/70 text-amber-200 hover:bg-amber-900/80 transition whitespace-nowrap">
+              描画済みの関数一覧を表示
             </button>
             <button id="btn-toggle-sound" type="button" aria-pressed="false"
               class="text-[11px] font-bold px-2 py-0.5 rounded border border-emerald-500/60 bg-emerald-950/70 text-emerald-300 hover:bg-emerald-900/80 transition whitespace-nowrap">
@@ -1172,6 +1227,9 @@
       if (!elGameOver.classList.contains('hidden')) {
         renderResultBoardCanvas();
       }
+      if (isLinesModalOpen()) {
+        renderLinesModalCanvas();
+      }
     });
 
     function worldToScreen(x, y, size) {
@@ -1454,6 +1512,95 @@
       requestAnimationFrame(() => renderResultBoardCanvas());
     }
 
+	function isLinesModalOpen() {
+      const modal = document.getElementById('lines-modal');
+      return Boolean(modal && !modal.classList.contains('hidden'));
+    }
+
+    function renderLinesModalCanvas() {
+      const canvas = document.getElementById('lines-modal-canvas');
+      const wrapper = document.getElementById('lines-modal-canvas-wrapper');
+      if (!canvas || !wrapper) return;
+      const rect = wrapper.getBoundingClientRect();
+      const base = Math.min(rect.width || 320, rect.height || 320);
+      const size = Math.max(180, Math.floor(base - 4));
+      const dpr = window.devicePixelRatio || 1;
+      const lCtx = canvas.getContext('2d');
+      canvas.style.width = `${size}px`;
+      canvas.style.height = `${size}px`;
+      canvas.width = Math.max(100, Math.floor(size * dpr));
+      canvas.height = Math.max(100, Math.floor(size * dpr));
+      lCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawBoardOnTarget(canvas, lCtx, size, false);
+    }
+
+    function renderLinesModalContent() {
+      const lines = Array.isArray(gameState.lines) ? gameState.lines : [];
+      const viewer = mode === 'local' ? 1 : getActiveViewer();
+      const opp = viewer === 1 ? 2 : 1;
+
+      const selfHeading = document.getElementById('lines-self-heading');
+      const oppHeading = document.getElementById('lines-opp-heading');
+      if (selfHeading) {
+        selfHeading.textContent = mode === 'local'
+          ? 'P1 (赤) が描画した関数'
+          : `自分 (P${viewer}: ${viewer === 1 ? '赤' : '青'}) が描画した関数`;
+      }
+      if (oppHeading) {
+        oppHeading.textContent = mode === 'local'
+          ? 'P2 (青) が描画した関数'
+          : `${mode === 'cpu' ? 'CPU' : '相手'} (P${opp}: ${opp === 1 ? '赤' : '青'}) が描画した関数`;
+      }
+
+      const firstPlayer = (gameState.firstPlayer === 1 || gameState.firstPlayer === 2) ? gameState.firstPlayer : 1;
+      const enriched = lines.map((line, idx) => {
+        const turnNum = Math.floor(idx / 2) + 1;
+        const orderLabel = line.owner === firstPlayer ? '先攻' : '後攻';
+        return { ...line, seq: idx + 1, turnNum, orderLabel };
+      });
+
+      const selfLines = enriched.filter(l => l.owner === viewer);
+      const oppLines = enriched.filter(l => l.owner === opp);
+
+      document.getElementById('lines-modal-total-count').textContent = String(lines.length);
+      document.getElementById('lines-self-count').textContent = `${selfLines.length}本`;
+      document.getElementById('lines-opp-count').textContent = `${oppLines.length}本`;
+
+      const buildItemsHtml = (items, accentClass) => {
+        if (items.length === 0) {
+          return '<li class="text-slate-400 font-sans">まだ描画されていません</li>';
+        }
+        return items.map(item => `
+          <li class="flex items-center justify-between gap-2 bg-slate-900/80 border border-slate-700/80 rounded-lg px-2.5 py-1.5">
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${accentClass} shrink-0">
+              T${item.turnNum}・${item.orderLabel}
+            </span>
+            <span class="text-right break-all flex-1">${item.labelHtml || `${item.A}x + ${item.B}y + ${item.C} = 0`}</span>
+          </li>
+        `).join('');
+      };
+
+      document.getElementById('lines-self-list').innerHTML = buildItemsHtml(
+        selfLines,
+        viewer === 1 ? 'bg-red-900/80 text-red-200' : 'bg-blue-900/80 text-blue-200'
+      );
+      document.getElementById('lines-opp-list').innerHTML = buildItemsHtml(
+        oppLines,
+        opp === 1 ? 'bg-red-900/80 text-red-200' : 'bg-blue-900/80 text-blue-200'
+      );
+
+      requestAnimationFrame(() => renderLinesModalCanvas());
+    }
+
+    function openLinesModal() {
+      document.getElementById('lines-modal')?.classList.remove('hidden');
+      renderLinesModalContent();
+    }
+
+    function closeLinesModal() {
+      document.getElementById('lines-modal')?.classList.add('hidden');
+    }
+
     function updateRematchUI(roomData) {
       const panel = document.getElementById('rematch-panel');
       const statusText = document.getElementById('rematch-status-text');
@@ -1654,8 +1801,9 @@
         : `操作中 (P${viewer}: ${viewer === 1 ? '赤' : '青'})`;
 
       document.getElementById('opp-color-dot').className = `w-3 h-3 rounded-full shadow ${opp === 1 ? 'bg-red-500' : 'bg-blue-500'}`;
+      const cpuLvLabel = cpuDifficulty === 'lv1' ? 'Lv.1' : cpuDifficulty === 'lv3' ? 'Lv.3' : 'Lv.2';
       document.getElementById('opp-label').textContent = mode === 'cpu'
-        ? `CPU (P${opp}: ${opp === 1 ? '赤' : '青'} / ${cpuDifficulty === 'normal' ? 'Normal' : 'Easy'})`
+        ? `CPU (P${opp}: ${opp === 1 ? '赤' : '青'} / ${cpuLvLabel})`
         : `相手 (P${opp}: ${opp === 1 ? '赤' : '青'})`;
 
       const oppCount = mode === 'online'
@@ -1738,6 +1886,9 @@
     function renderAll() {
       renderHandsAndHud();
       resizeCanvas();
+      if (isLinesModalOpen()) {
+        renderLinesModalContent();
+      }
     }
 
 	function clearCpuTimer() {
@@ -2685,6 +2836,8 @@
         renderAll();
       } catch (_) {}
 
+      document.getElementById('lines-modal')?.classList.add('hidden');
+
       return targetCode;
     }
 
@@ -2725,6 +2878,12 @@
       if (e.target === e.currentTarget) closeRulesModal();
     });
 
+    document.getElementById('btn-open-lines-modal')?.addEventListener('click', openLinesModal);
+    document.getElementById('btn-close-lines-modal')?.addEventListener('click', closeLinesModal);
+    document.getElementById('lines-modal')?.addEventListener('click', (e) => {
+       if (e.target === e.currentTarget) closeLinesModal();
+    });	
+
     document.getElementById('btn-exit-match').addEventListener('click', openExitConfirmModal);
     document.getElementById('btn-cancel-exit').addEventListener('click', closeExitConfirmModal);
     document.getElementById('btn-confirm-exit').addEventListener('click', exitMatchConfirmed);
@@ -2734,6 +2893,10 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (isLinesModalOpen()) {
+          closeLinesModal();
+          return;
+        }
         if (!document.getElementById('exit-confirm-modal')?.classList.contains('hidden')) {
           closeExitConfirmModal();
           return;
