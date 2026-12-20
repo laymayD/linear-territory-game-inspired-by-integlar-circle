@@ -547,10 +547,11 @@
     // =========================================================================
     const SESSION_STORAGE_KEY = 'linear_game_session';
     const SOUND_STORAGE_KEY = 'linear_game_sound_enabled';
-    const HEARTBEAT_INTERVAL_MS = 5000;
+    const HEARTBEAT_INTERVAL_MS = 4000;
     const MATCH_HEARTBEAT_INTERVAL_MS = 5000;
-    const WARN_AFTER_MS = 5000;
-    const DISCONNECT_AFTER_MS = 12000;
+    const WARN_AFTER_MS = 6000;          // 猶予開始（通信警告バナー表示）
+    const DISCONNECT_AFTER_MS = 30000;   // 復帰猶予（30秒間は再接続を待つ）
+    const PRESENCE_CHECK_INTERVAL_MS = 1000;
     const MATCH_STALE_MS = 120000;
     const CANVAS_PAD = 16;
     const leftRoomCodes = new Set();
@@ -1851,9 +1852,13 @@
     async function sendHeartbeat(code) {
       if (!db || !currentUser || !code || mode !== 'online' || forceResultScreen) return;
       try {
-        await updateDoc(doc(db, 'rooms', code), {
+        const payload = {
           [`lastSeen.${currentUser.uid}`]: Date.now()
-        });
+        };
+        if (lastRoomDataForPresence?.leftBy === currentUser.uid) {
+          payload.leftBy = null;
+        }
+        await updateDoc(doc(db, 'rooms', code), payload);
       } catch (_) {}
     }
 
@@ -1878,7 +1883,7 @@
 
       disconnectCheckTimer = setInterval(() => {
         evaluateOpponentPresence();
-      }, 1000);
+      }, PRESENCE_CHECK_INTERVAL_MS);
     }
 
     function stopPresenceMonitors() {
@@ -1936,7 +1941,8 @@
 
       modal.classList.add('hidden');
       if (oppLastSeen > 0 && elapsed >= WARN_AFTER_MS) {
-        bannerText.textContent = `相手の応答を待機中...（${Math.floor(elapsed / 1000)}秒更新なし）`;
+        const remainingSec = Math.max(1, Math.ceil((DISCONNECT_AFTER_MS - elapsed) / 1000));
+        bannerText.textContent = `相手の復帰を待機中...（あと${remainingSec}秒 / ${Math.floor(elapsed / 1000)}秒更新なし）`;
         banner.classList.remove('hidden');
       } else {
         banner.classList.add('hidden');
@@ -2032,11 +2038,9 @@
     });
 
     window.addEventListener('pagehide', () => {
-      if (mode === 'online' && roomCode && !forceResultScreen) {
-        sendBestEffortLeave(roomCode);
-        if (gameState.status !== 'finished') {
-          cleanupOnlineRoom(roomCode);
-        }
+      if (mode === 'online' && roomCode && !forceResultScreen && gameState.status !== 'finished') {
+        // 画面切り替えや一時通信断では削除せず、heartbeat停止で復帰猶予に任せる
+        sendHeartbeat(roomCode);
       }
     });
 
