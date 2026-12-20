@@ -383,7 +383,7 @@
     <div class="flex-1 flex flex-col md:flex-row w-full md:h-full md:overflow-hidden min-h-0">
 
       <!-- 【xy平面】スマホは画面上部に大きく表示、PCは左カラム -->
-      <div class="order-1 w-full md:w-[72%] h-[54dvh] min-h-[300px] md:h-full bg-slate-950 border-b md:border-b-0 md:border-r border-slate-700/80 flex flex-col p-2 md:p-1.5 relative shrink-0 min-w-0">
+      <div class="order-1 w-full md:flex-1 md:w-auto h-[54dvh] min-h-[300px] md:h-full bg-slate-950 border-b md:border-b-0 md:border-r border-slate-700/80 flex flex-col p-2 md:p-1.5 relative shrink-0 min-w-0">
         <div class="h-8 flex items-center justify-between gap-2 mb-1 px-1 shrink-0 min-w-0">
           <div class="flex items-center gap-1.5 shrink-0">
             <span id="badge-mode" class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-300">LOCAL</span>
@@ -421,7 +421,7 @@
       </div>
 
       <!-- 【コントロール・手札・山札エリア】スマホは下部に展開、PCは右カラム3段構成 -->
-      <div class="order-2 w-full md:w-[28%] md:h-full flex flex-col md:justify-between p-2 gap-1.5 bg-slate-900 md:overflow-y-auto min-w-0 min-h-0">
+      <div class="order-2 w-full md:w-[34%] md:min-w-[380px] md:max-w-[460px] md:h-full flex flex-col md:justify-between p-2 gap-1.5 bg-slate-900 md:overflow-y-auto shrink-0 min-h-0">
 
         <!-- 相手プレイヤー情報・手札（裏面のみ） -->
         <div class="order-1 bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 flex flex-col justify-between shrink-0">
@@ -506,8 +506,8 @@
           </div>
 
           <!-- 自分の手札6枚（スマホは order-4 で画面最下部へ移動） -->
-          <div class="order-4 md:order-none flex flex-col gap-1 pt-2">
-            <div id="my-hand-container" class="flex items-end justify-center gap-1.5 sm:gap-2 pt-2 pb-1 flex-wrap">
+          <div class="order-4 md:order-none flex flex-col gap-1 pt-2 min-w-0">
+            <div id="my-hand-container" class="flex items-end justify-center gap-1 sm:gap-1.5 pt-2 pb-1 flex-wrap md:flex-nowrap overflow-x-auto">
               <!-- JSで表向きトランプ6枚を描画 -->
             </div>
             <div class="text-[10px] text-slate-400 text-center flex items-center justify-center gap-1 flex-wrap">
@@ -1038,14 +1038,42 @@
         const area = polygonArea(cell);
         if (area <= 1e-5) continue;
         const c = polygonCentroid(cell);
-        const alreadyClaimed = existingTerritories.some(t =>
-          t.owner === owner &&
-          Math.abs(t.area - area) < 1e-3 &&
-          Math.hypot(t.centroid.x - c.x, t.centroid.y - c.y) < 1e-3
-        );
-        if (alreadyClaimed) continue;
 
-        newTerritories.push({ owner, poly: cell, area, centroid: c });
+        // 既存陣地（分割前・獲得済み含む）と面積が重なるセルを除外して二重計上を防止
+        const overlapsExisting = existingTerritories.some(t => {
+          if (t.owner !== owner || !Array.isArray(t.poly) || t.poly.length < 3) return false;
+          // 高速な同一・近傍チェック
+          if (Math.abs(t.area - area) < 1e-3 && Math.hypot(t.centroid.x - c.x, t.centroid.y - c.y) < 1e-3) {
+            return true;
+          }
+          // 凸ポリゴン同士の交差面積を計算
+          let inter = cell;
+          const n = t.poly.length;
+          // 既存ポリゴンの向き（CCW/CW）を判定
+          let signedArea = 0;
+          for (let i = 0; i < n; i++) {
+            const p1 = t.poly[i];
+            const p2 = t.poly[(i + 1) % n];
+            signedArea += p1.x * p2.y - p2.x * p1.y;
+          }
+          const isCCW = signedArea >= 0;
+
+          for (let i = 0; i < n; i++) {
+            const p1 = t.poly[i];
+            const p2 = t.poly[(i + 1) % n];
+            const edgeLine = {
+              A: -(p2.y - p1.y),
+              B: (p2.x - p1.x),
+              C: p1.x * (p2.y - p1.y) - p1.y * (p2.x - p1.x)
+            };
+            inter = clipPolygonByHalfPlane(inter, edgeLine, isCCW);
+            if (inter.length < 3) return false;
+          }
+          return polygonArea(inter) > 1e-4;
+        });
+        if (overlapsExisting) continue;
+
+        newTerritories.push({ owner, poly: cell, area, centroid: c });ly: cell, area, centroid: c });
       }
       return newTerritories;
     }
@@ -1271,7 +1299,7 @@
         badgeHtml = '<span class="absolute -top-2 -left-1 bg-emerald-500 text-slate-950 text-[10px] font-extrabold px-1.5 rounded">b</span>';
       }
 
-      btn.className = `playing-card relative w-12 h-18 sm:w-14 sm:h-20 rounded-lg bg-white border-2 border-slate-300 flex flex-col items-center justify-between p-1 sm:p-1.5 shadow ${selClass}`;
+      btn.className = `playing-card relative w-11 h-16 sm:w-14 sm:h-20 md:w-[54px] md:h-[78px] shrink-0 rounded-lg bg-white border-2 border-slate-300 flex flex-col items-center justify-between p-1 sm:p-1.5 shadow ${selClass}`;
       btn.style.color = suitObj.color;
       btn.disabled = !isMyTurn();
       btn.innerHTML = `
