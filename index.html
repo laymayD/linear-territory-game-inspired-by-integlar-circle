@@ -154,6 +154,23 @@
             <p id="lobby-status" class="text-xs text-amber-300 mt-2 min-h-[1rem]"></p>
           </div>
 
+          <!-- CPU対戦モード -->
+          <div class="bg-slate-900/70 border border-slate-700 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-bold text-slate-200">CPU対戦モード (P1:赤 vs CPU:青)</h2>
+              <p class="text-xs text-slate-400">1人用モードです。難易度を選んで陣地獲得を競います。</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <select id="select-cpu-difficulty" class="bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-100 focus:outline-none focus:border-amber-400">
+                <option value="easy">ふつう (Easy)</option>
+                <option value="normal" selected>つよい (Normal)</option>
+              </select>
+              <button id="btn-cpu-mode" class="bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 px-4 rounded-lg transition whitespace-nowrap shadow">
+                CPUと対戦
+              </button>
+            </div>
+          </div>
+
           <!-- ローカル2Pテストモード -->
           <div class="bg-slate-900/70 border border-slate-700 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1014,8 +1031,11 @@
     // =========================================================================
     const MAX_TURNS = 8;
 
-    let mode = 'local';
+    let mode = 'local'; // 'local' | 'online' | 'cpu'
     let myRole = 1;
+    let cpuRole = 2;
+    let cpuDifficulty = 'normal'; // 'easy' | 'normal'
+    let cpuTimer = null;
     let roomCode = '';
 
     let gameState = {
@@ -1070,10 +1090,12 @@
     function isMyTurn() {
       if (forceResultScreen || gameState.status !== 'playing') return false;
       if (mode === 'local') return true;
+      if (mode === 'cpu') return gameState.currentPlayer === myRole;
       return gameState.currentPlayer === myRole;
     }
 
     function getActiveViewer() {
+      if (mode === 'cpu') return myRole;
       return mode === 'local' ? gameState.currentPlayer : myRole;
     }
 
@@ -1380,7 +1402,9 @@
         : `操作中 (P${viewer}: ${viewer === 1 ? '赤' : '青'})`;
 
       document.getElementById('opp-color-dot').className = `w-3 h-3 rounded-full shadow ${opp === 1 ? 'bg-red-500' : 'bg-blue-500'}`;
-      document.getElementById('opp-label').textContent = `相手 (P${opp}: ${opp === 1 ? '赤' : '青'})`;
+      document.getElementById('opp-label').textContent = mode === 'cpu'
+        ? `CPU (P${opp}: ${opp === 1 ? '赤' : '青'} / ${cpuDifficulty === 'normal' ? 'Normal' : 'Easy'})`
+        : `相手 (P${opp}: ${opp === 1 ? '赤' : '青'})`;
 
       const oppCount = mode === 'online'
         ? (gameState.handCounts?.[opp] ?? (gameState.hands[opp]?.length ?? (gameState.status === 'playing' ? 6 : 0)))
@@ -1417,6 +1441,14 @@
           turnBadge.textContent = '相手のターンです';
           turnBadge.className = 'text-[11px] font-bold mt-0.5 text-amber-300';
         }
+      } else if (mode === 'cpu') {
+        if (isMyTurn()) {
+          turnBadge.textContent = 'あなたのターンです (P1:赤)';
+          turnBadge.className = 'text-[11px] font-bold mt-0.5 text-emerald-400';
+        } else {
+          turnBadge.textContent = 'CPU思考中... (P2:青)';
+          turnBadge.className = 'text-[11px] font-bold mt-0.5 text-amber-300';
+        }
       } else {
         turnBadge.textContent = `P${gameState.currentPlayer} (${gameState.currentPlayer === 1 ? '赤' : '青'}) のターン`;
         turnBadge.className = `text-[11px] font-bold mt-0.5 ${gameState.currentPlayer === 1 ? 'text-red-400' : 'text-blue-400'}`;
@@ -1433,6 +1465,9 @@
         badgeMode.textContent = 'ONLINE';
         badgeRoom.textContent = `ROOM: ${roomCode || '------'}`;
         badgeRoom.classList.remove('hidden');
+      } else if (mode === 'cpu') {
+        badgeMode.textContent = `CPU:${cpuDifficulty.toUpperCase()}`;
+        badgeRoom.classList.add('hidden');
       } else {
         badgeMode.textContent = 'LOCAL';
         badgeRoom.classList.add('hidden');
@@ -1450,6 +1485,135 @@
     function renderAll() {
       renderHandsAndHud();
       resizeCanvas();
+    }
+
+	function clearCpuTimer() {
+      if (cpuTimer) {
+        clearTimeout(cpuTimer);
+        cpuTimer = null;
+      }
+    }
+
+    function applyTurnResult(owner, line, usedIndices) {
+      const allLines = [...gameState.lines, line];
+      const gained = detectNewTerritories(owner, allLines, gameState.territories);
+      gameState.lines = allLines;
+      gameState.territories = [...gameState.territories, ...gained];
+
+      const usedSet = new Set(usedIndices);
+      gameState.hands[owner] = (gameState.hands[owner] || []).filter((_, idx) => !usedSet.has(idx));
+      while (gameState.hands[owner].length < 6 && gameState.deck.length > 0) {
+        gameState.hands[owner].push(gameState.deck.shift());
+      }
+      gameState.handCounts[owner] = gameState.hands[owner].length;
+
+      const firstPlayer = (gameState.firstPlayer === 1 || gameState.firstPlayer === 2) ? gameState.firstPlayer : 1;
+      const currentMoves = Number(gameState.movesCount ?? gameState.lines.length - 1);
+      const nextMoves = currentMoves + 1;
+      const isSecondMoverOfRound = owner !== firstPlayer;
+      const nextTurn = isSecondMoverOfRound ? gameState.turnNumber + 1 : gameState.turnNumber;
+      const isFinished = nextMoves >= MAX_TURNS * 2 || nextTurn > MAX_TURNS;
+
+      gameState.movesCount = nextMoves;
+      if (isFinished) {
+        gameState.status = 'finished';
+        gameState.turnNumber = MAX_TURNS;
+      } else {
+        gameState.turnNumber = nextTurn;
+      }
+      gameState.currentPlayer = owner === 1 ? 2 : 1;
+      selIdxA = null;
+      selIdxB = null;
+      renderAll();
+
+      if (mode === 'cpu' && gameState.status === 'playing' && gameState.currentPlayer === cpuRole) {
+        scheduleCpuTurn();
+      }
+    }
+
+    function chooseCpuMove() {
+      const hand = gameState.hands[cpuRole] || [];
+      const existingKeys = new Set(gameState.lines.map(l => l.key));
+      const forms = ['y_ax', 'y_inv', 'x_ay', 'x_inv'];
+      const signs = ['+', '-'];
+      const candidates = [];
+
+      for (let i = 0; i < hand.length; i++) {
+        for (let j = 0; j < hand.length; j++) {
+          if (i === j) continue;
+          const aVal = cardNumericValue(hand[i].rank);
+          const bVal = cardNumericValue(hand[j].rank);
+
+          for (const form of forms) {
+            for (const sA of signs) {
+              for (const sB of signs) {
+                const built = buildNormalizedLine(form, aVal, sA, bVal, sB);
+                if (!built || built.error || existingKeys.has(built.key)) continue;
+
+                const nextLines = [...gameState.lines, { owner: cpuRole, ...built }];
+                const gained = detectNewTerritories(cpuRole, nextLines, gameState.territories);
+                const gainedArea = gained.reduce((sum, t) => sum + t.area, 0);
+
+                // 中心付近を通る直線や既存自線との交差をわずかに評価（同点時のばらつき用）
+                const distOrigin = Math.abs(built.C) / (Math.hypot(built.A, built.B) || 1);
+                const score = gainedArea * 1000 - distOrigin * 0.5 + Math.random() * 0.05;
+                candidates.push({
+                  line: { owner: cpuRole, ...built },
+                  usedIndices: [i, j],
+                  gainedArea,
+                  score
+                });
+              }
+            }
+          }
+        }
+      }
+
+      if (candidates.length === 0) return null;
+
+      if (cpuDifficulty === 'easy') {
+        return candidates[Math.floor(Math.random() * candidates.length)];
+      }
+
+      candidates.sort((a, b) => b.score - a.score);
+      const topPool = candidates.slice(0, Math.min(3, candidates.length));
+      return topPool[Math.floor(Math.random() * topPool.length)];
+    }
+
+    function scheduleCpuTurn() {
+      clearCpuTimer();
+      if (mode !== 'cpu' || forceResultScreen || gameState.status !== 'playing') return;
+      if (gameState.currentPlayer !== cpuRole) return;
+
+      showOrderToast('CPUが手を考えています...', false);
+      cpuTimer = setTimeout(() => {
+        cpuTimer = null;
+        if (mode !== 'cpu' || forceResultScreen || gameState.status !== 'playing') return;
+        if (gameState.currentPlayer !== cpuRole) return;
+
+        const move = chooseCpuMove();
+        if (!move) {
+          // 合法手がない場合のみターンをパスして終了判定へ進める
+          const firstPlayer = (gameState.firstPlayer === 1 || gameState.firstPlayer === 2) ? gameState.firstPlayer : 1;
+          const nextMoves = Number(gameState.movesCount ?? gameState.lines.length) + 1;
+          const isSecondMoverOfRound = cpuRole !== firstPlayer;
+          const nextTurn = isSecondMoverOfRound ? gameState.turnNumber + 1 : gameState.turnNumber;
+          gameState.movesCount = nextMoves;
+          if (nextMoves >= MAX_TURNS * 2 || nextTurn > MAX_TURNS) {
+            gameState.status = 'finished';
+            gameState.turnNumber = MAX_TURNS;
+          } else {
+            gameState.turnNumber = nextTurn;
+          }
+          gameState.currentPlayer = myRole;
+          renderAll();
+          return;
+        }
+
+        applyTurnResult(cpuRole, move.line, move.usedIndices);
+        showOrderToast('あなたのターンです', true);
+        playTurnChime();
+      }, 700);
     }
 
     // =========================================================================
@@ -2216,12 +2380,14 @@
       opponentLeftDismissed = false;
       pendingCleanupRoomCode = '';
 
+      clearCpuTimer();
       try {
         leaveOnlineRoom();
       } catch (_) {}
 
       mode = 'local';
       myRole = 1;
+      cpuRole = 2;
 
       try {
         resetUiAndSelection();
@@ -2368,35 +2534,9 @@
         if (mode === 'online') {
           await commitOnlineTurn(newLine, usedIndices);
         } else {
-          const allLines = [...gameState.lines, newLine];
-          const gained = detectNewTerritories(owner, allLines, gameState.territories);
-          gameState.lines = allLines;
-          gameState.territories = [...gameState.territories, ...gained];
-          gameState.hands[owner] = gameState.hands[owner].filter((_, idx) => !usedIndices.includes(idx));
-          while (gameState.hands[owner].length < 6 && gameState.deck.length > 0) {
-            gameState.hands[owner].push(gameState.deck.shift());
-          }
-          gameState.handCounts[owner] = gameState.hands[owner].length;
-
-          const firstPlayer = (gameState.firstPlayer === 1 || gameState.firstPlayer === 2) ? gameState.firstPlayer : 1;
-          const currentMoves = Number(gameState.movesCount ?? gameState.lines.length - 1);
-          const nextMoves = currentMoves + 1;
-          const isSecondMoverOfRound = owner !== firstPlayer;
-          const nextTurn = isSecondMoverOfRound ? gameState.turnNumber + 1 : gameState.turnNumber;
-          const isFinished = nextMoves >= MAX_TURNS * 2 || nextTurn > MAX_TURNS;
-
-          gameState.movesCount = nextMoves;
-          if (isFinished) {
-            gameState.status = 'finished';
-            gameState.turnNumber = MAX_TURNS;
-          } else {
-            gameState.turnNumber = nextTurn;
-          }
-          gameState.currentPlayer = owner === 1 ? 2 : 1;
-          selIdxA = null;
-          selIdxB = null;
-          renderAll();
+          applyTurnResult(owner, newLine, usedIndices);
         }
+
       } finally {
         isSubmitting = false;
         btnSubmit.textContent = originalText;
@@ -2465,7 +2605,33 @@
       returnToLobbyFromResult();
     });
 
+    document.getElementById('btn-cpu-mode').addEventListener('click', () => {
+      clearCpuTimer();
+      leaveOnlineRoom();
+      forceResultScreen = false;
+      opponentLeftDismissed = false;
+      pendingCleanupRoomCode = '';
+      document.getElementById('result-subtitle')?.classList.add('hidden');
+      elGameOver.classList.add('hidden');
+      elOpponentLeft.classList.add('hidden');
+      mode = 'cpu';
+      myRole = 1;
+      cpuRole = 2;
+      cpuDifficulty = document.getElementById('select-cpu-difficulty')?.value || 'normal';
+      resetUiAndSelection();
+      gameState = initNewGameState();
+      elLobby.classList.add('hidden');
+      elWaiting.classList.add('hidden');
+      renderAll();
+      if (gameState.currentPlayer === cpuRole) {
+        scheduleCpuTurn();
+      } else {
+        showOrderToast('あなたのターンです (P1:赤)', true);
+      }
+    });
+
     document.getElementById('btn-local-mode').addEventListener('click', () => {
+      clearCpuTimer();
       leaveOnlineRoom();
       forceResultScreen = false;
       opponentLeftDismissed = false;
@@ -2475,6 +2641,7 @@
       elOpponentLeft.classList.add('hidden');
       mode = 'local';
       myRole = 1;
+      cpuRole = 2;
       resetUiAndSelection();
       gameState = initNewGameState();
       elLobby.classList.add('hidden');
