@@ -1432,24 +1432,39 @@
       const reqBtn = document.getElementById('btn-request-rematch');
       if (!panel || !statusText || !defaultBox || !incomingBox || !reqBtn) return;
 
-      if (mode !== 'online' || forceResultScreen || !roomData || roomData.status !== 'finished') {
+      const effectiveRoomData = roomData || (mode === 'online' && gameState.status === 'finished'
+        ? { status: 'finished', rematch: latestRematchState || { status: 'none', requestedBy: {} } }
+        : null);
+
+      if (mode !== 'online' || forceResultScreen || !effectiveRoomData || effectiveRoomData.status !== 'finished') {
         panel.classList.add('hidden');
+        panel.classList.remove('flex');
         return;
       }
 
-      const oppUid = getOpponentUid(roomData);
       const myUid = currentUser?.uid || '';
-      const hasOppLeft = Boolean(roomData.leftBy && roomData.leftBy !== myUid) || roomData.status === 'abandoned';
-      panel.classList.remove('hidden');
+      const hasUidInfo = Boolean(effectiveRoomData.hostUid || effectiveRoomData.guestUid);
+      const oppUid = hasUidInfo ? getOpponentUid(effectiveRoomData) : '';
+      const hasOppLeft = Boolean(effectiveRoomData.leftBy && effectiveRoomData.leftBy !== myUid) || effectiveRoomData.status === 'abandoned';
 
-      if (hasOppLeft || !oppUid) {
+      panel.classList.remove('hidden');
+      panel.classList.add('flex');
+
+      if (hasOppLeft) {
         defaultBox.classList.add('hidden');
         incomingBox.classList.add('hidden');
         statusText.textContent = '相手が退出したため再戦できません。';
         return;
       }
 
-      const rematch = roomData.rematch || { status: 'none', requestedBy: {} };
+      if (!hasUidInfo || !oppUid) {
+        defaultBox.classList.add('hidden');
+        incomingBox.classList.add('hidden');
+        statusText.textContent = '相手の状態を確認中...';
+        return;
+      }
+
+      const rematch = effectiveRoomData.rematch || { status: 'none', requestedBy: {} };
       const requestedBy = rematch.requestedBy || {};
       const iRequested = Boolean(requestedBy[myUid]);
       const oppRequested = Boolean(requestedBy[oppUid]);
