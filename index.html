@@ -352,6 +352,25 @@
                 <div id="final-score-p2" class="font-mono-math text-2xl font-extrabold text-blue-400">0.00</div>
               </div>
             </div>
+            <div id="rematch-panel" class="hidden flex-col gap-2 mb-3">
+              <p id="rematch-status-text" class="text-xs font-bold text-sky-300 min-h-[1.25rem]"></p>
+              <div id="rematch-actions-default" class="flex gap-2">
+                <button id="btn-request-rematch" type="button"
+                  class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-3 rounded-xl transition shadow">
+                  再戦をリクエスト
+                </button>
+              </div>
+              <div id="rematch-actions-incoming" class="hidden flex gap-2">
+                <button id="btn-accept-rematch" type="button"
+                  class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-3 rounded-xl transition shadow">
+                  再戦を受ける
+                </button>
+                <button id="btn-decline-rematch" type="button"
+                  class="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold py-2.5 px-3 rounded-xl transition shadow">
+                  断る
+                </button>
+              </div>
+            </div>
             <button id="btn-back-lobby" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl transition border border-slate-500">
               ロビーに戻る
             </button>
@@ -554,6 +573,10 @@
     let isSubmitting = false;
     let isMatching = false;
     let lastAnnouncedTurnKey = '';
+    let roomRound = 1;
+    let latestRematchState = null;
+    let rematchBusy = false;
+    let syncedRematchRound = 0;
     let orderToastTimer = null;
     let audioCtx = null;
     let soundEnabled = loadSoundEnabled();
@@ -1397,7 +1420,181 @@
       elOpponentLeft.classList.add('hidden');
       document.getElementById('disconnect-banner')?.classList.add('hidden');
       elGameOver.classList.remove('hidden');
+      updateRematchUI(lastRoomDataForPresence);
       requestAnimationFrame(() => renderResultBoardCanvas());
+    }
+
+    function updateRematchUI(roomData) {
+      const panel = document.getElementById('rematch-panel');
+      const statusText = document.getElementById('rematch-status-text');
+      const defaultBox = document.getElementById('rematch-actions-default');
+      const incomingBox = document.getElementById('rematch-actions-incoming');
+      const reqBtn = document.getElementById('btn-request-rematch');
+      if (!panel || !statusText || !defaultBox || !incomingBox || !reqBtn) return;
+
+      if (mode !== 'online' || forceResultScreen || !roomData || roomData.status !== 'finished') {
+        panel.classList.add('hidden');
+        return;
+      }
+
+      const oppUid = getOpponentUid(roomData);
+      const myUid = currentUser?.uid || '';
+      const hasOppLeft = Boolean(roomData.leftBy && roomData.leftBy !== myUid) || roomData.status === 'abandoned';
+      panel.classList.remove('hidden');
+
+      if (hasOppLeft || !oppUid) {
+        defaultBox.classList.add('hidden');
+        incomingBox.classList.add('hidden');
+        statusText.textContent = '相手が退出したため再戦できません。';
+        return;
+      }
+
+      const rematch = roomData.rematch || { status: 'none', requestedBy: {} };
+      const requestedBy = rematch.requestedBy || {};
+      const iRequested = Boolean(requestedBy[myUid]);
+      const oppRequested = Boolean(requestedBy[oppUid]);
+
+      if (rematch.status === 'declined' && rematch.declinedBy && rematch.declinedBy !== myUid) {
+        defaultBox.classList.remove('hidden');
+        incomingBox.classList.add('hidden');
+        reqBtn.disabled = true;
+        reqBtn.textContent = '相手が再戦を断りました';
+        statusText.textContent = 'ロビーに戻って新しい対戦を探してください。';
+        return;
+      }
+
+      if (oppRequested && !iRequested) {
+        defaultBox.classList.add('hidden');
+        incomingBox.classList.remove('hidden');
+        statusText.textContent = '相手から再戦リクエストが届いています！';
+        return;
+      }
+
+      defaultBox.classList.remove('hidden');
+      incomingBox.classList.add('hidden');
+      if (iRequested || rematch.status === 'accepted') {
+        reqBtn.disabled = true;
+        reqBtn.textContent = '相手の返答を待っています...';
+        statusText.textContent = '相手が承認すると同じルームで再戦が始まります。';
+      } else {
+        reqBtn.disabled = rematchBusy;
+        reqBtn.textContent = '再戦をリクエスト';
+        statusText.textContent = '';
+      }
+    }
+
+    async function syncRematchHandsIfNeeded(data) {
+      if (!db || !currentUser || !roomCode || !data?.rematchHands) return;
+      const nextRound = Number(data.round || 1);
+      if (syncedRematchRound === nextRound) return;
+
+      const myCards = data.rematchHands[currentUser.uid];
+      if (!Array.isArray(myCards) || myCards.length === 0) return;
+
+      syncedRematchRound = nextRound;
+      gameState.hands[myRole] = myCards;
+      await saveMyHand(roomCode, myCards);
+
+      const roomRef = doc(db, 'rooms', roomCode);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(roomRef);
+        if (!snap.exists()) return;
+        const cur = snap.data();
+        const pending = { ...(cur.rematchHands || {}) };
+        delete pending[currentUser.uid];
+        const updatePayload = { rematchHands: pending };
+        if (Object.keys(pending).length === 0) {
+          updatePayload.rematch = { status: 'none', requestedBy: {}, declinedBy: null, updatedAt: Date.now() };
+        }
+        tx.update(roomRef, updatePayload);
+      }).catch(() => {});
+      renderAll();
+    }
+
+    async function requestOrAcceptRematch(isAccepting = false) {
+      if (!db || !currentUser || !roomCode || rematchBusy) return;
+      rematchBusy = true;
+      updateRematchUI(lastRoomDataForPresence);
+
+      const roomRef = doc(db, 'rooms', roomCode);
+      try {
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(roomRef);
+          if (!snap.exists()) throw new Error('ROOM_NOT_FOUND');
+          const data = snap.data();
+          if (data.status !== 'finished') return;
+
+          const myUid = currentUser.uid;
+          const oppUid = getOpponentUid(data);
+          const curRematch = data.rematch || {};
+          const requestedBy = { ...(curRematch.requestedBy || {}), [myUid]: true };
+
+          if (oppUid && requestedBy[oppUid]) {
+            const deck = createShuffledDeck();
+            const hand1 = deck.splice(0, 6);
+            const hand2 = deck.splice(0, 6);
+            const nextFirst = pickRandomFirstPlayer();
+            const nextRound = Number(data.round || 1) + 1;
+            const now = Date.now();
+
+            const rematchHands = {};
+            if (data.hostUid) rematchHands[data.hostUid] = hand1;
+            if (data.guestUid) rematchHands[data.guestUid] = hand2;
+
+            tx.update(roomRef, {
+              status: 'playing',
+              round: nextRound,
+              firstPlayer: nextFirst,
+              turn: 1,
+              currentPlayer: nextFirst,
+              movesCount: 0,
+              lines: [],
+              territories: [],
+              deck,
+              handCounts: { 1: hand1.length, 2: hand2.length },
+              rematchHands,
+              rematch: {
+                status: 'accepted',
+                requestedBy: {},
+                declinedBy: null,
+                updatedAt: now
+              },
+              [`lastSeen.${myUid}`]: now,
+              leftBy: null
+            });
+          } else {
+            tx.update(roomRef, {
+              rematch: {
+                status: isAccepting ? 'accepted' : 'requested',
+                requestedBy,
+                declinedBy: null,
+                updatedAt: Date.now()
+              }
+            });
+          }
+        });
+      } finally {
+        rematchBusy = false;
+        updateRematchUI(lastRoomDataForPresence);
+      }
+    }
+
+    async function declineRematch() {
+      if (!db || !currentUser || !roomCode || rematchBusy) return;
+      rematchBusy = true;
+      try {
+        await updateDoc(doc(db, 'rooms', roomCode), {
+          rematch: {
+            status: 'declined',
+            requestedBy: {},
+            declinedBy: currentUser.uid,
+            updatedAt: Date.now()
+          }
+        });
+      } finally {
+        rematchBusy = false;
+        updateRematchUI(lastRoomDataForPresence);
+      }
     }
 
     function renderHandsAndHud() {
@@ -1771,11 +1968,14 @@
       gameState.deck = Array.isArray(data.deck) ? data.deck : [];
       gameState.handCounts = data.handCounts || { 1: 6, 2: 6 };
 
+      roomRound = Number(data.round || 1);
+      latestRematchState = data.rematch || null;
+
       if (data.status === 'playing') {
         elWaiting.classList.add('hidden');
         const activeCode = roomCode || activeRoomCodeForSync;
         const movesCount = Number(data.movesCount ?? gameState.lines.length);
-        const turnKey = `${activeCode}:${myRole}:${movesCount}:${gameState.currentPlayer}`;
+        const turnKey = `${activeCode}:${roomRound}:${myRole}:${movesCount}:${gameState.currentPlayer}`;
         if (lastAnnouncedTurnKey !== turnKey) {
           lastAnnouncedTurnKey = turnKey;
           const myTurnNow = gameState.currentPlayer === myRole;
@@ -1787,8 +1987,10 @@
             playTurnChime();
           }
         }
+        syncRematchHandsIfNeeded(data).catch(() => {});
       }
       renderAll();
+      updateRematchUI(data);
       evaluateOpponentPresence();
     }
 
@@ -1817,7 +2019,9 @@
     window.addEventListener('pagehide', () => {
       if (mode === 'online' && roomCode && !forceResultScreen) {
         sendBestEffortLeave(roomCode);
-        cleanupOnlineRoom(roomCode);
+        if (gameState.status !== 'finished') {
+          cleanupOnlineRoom(roomCode);
+        }
       }
     });
 
@@ -2659,7 +2863,18 @@
       renderAll();
     });
 
-    document.getElementById('btn-back-lobby').addEventListener('click', returnToLobbyFromResult);
+    document.getElementById('btn-request-rematch')?.addEventListener('click', () => requestOrAcceptRematch(false));
+    document.getElementById('btn-accept-rematch')?.addEventListener('click', () => requestOrAcceptRematch(true));
+    document.getElementById('btn-decline-rematch')?.addEventListener('click', declineRematch);
+    document.getElementById('btn-back-lobby').addEventListener('click', () => {
+      if (mode === 'online' && roomCode && gameState.status === 'finished') {
+        sendBestEffortLeave(roomCode);
+      }
+      roomRound = 1;
+      latestRematchState = null;
+      syncedRematchRound = 0;
+      returnToLobbyFromResult();
+    });
 
     window.__forceBackToLobby = () => {
       try {
