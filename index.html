@@ -1778,6 +1778,7 @@
               turn: 1,
               currentPlayer: nextFirst,
               movesCount: 0,
+              turnStartedAt: now,
               lines: [],
               territories: [],
               deck,
@@ -1941,8 +1942,29 @@
     let turnTimeLimitSec = 0; // 0: なし | 30 | 60 | 120
     let remainingTurnSec = 0;
     let turnTimerInterval = null;
-    let pendingMatchMode = null; // 'cpu' | 'local' | null
+    let pendingMatchMode = null; // 'cpu' | 'local' | 'online_room' | null
     let lastTimerTurnKey = '';
+
+    let onlineTurnTimeLimitSec = 0;
+    let onlineTurnStartedAt = 0;
+    let onlineTimerInterval = null;
+    let lastOnlineTimeoutKey = '';
+    let isOnlineTimeoutSubmitting = false;
+
+    function stopOnlineTurnTimer() {
+      if (onlineTimerInterval) {
+        clearInterval(onlineTimerInterval);
+        onlineTimerInterval = null;
+      }
+    }
+
+    function resetOnlineTurnTimerState() {
+      stopOnlineTurnTimer();
+      onlineTurnTimeLimitSec = 0;
+      onlineTurnStartedAt = 0;
+      lastOnlineTimeoutKey = '';
+      isOnlineTimeoutSubmitting = false;
+    }
     // （stopTurnTimer, updateTurnTimerBadge, passTurnAndAdvance, syncTurnTimerForCurrentState はそのまま）
 
     function stopTurnTimer() {
@@ -1960,9 +1982,93 @@
       pendingMatchMode = null;
     }
 
+    function getOnlineRemainingSec() {
+      if (onlineTurnTimeLimitSec <= 0 || !onlineTurnStartedAt) return 0;
+      const elapsedSec = Math.floor((Date.now() - onlineTurnStartedAt) / 1000);
+      return Math.max(0, onlineTurnTimeLimitSec - elapsedSec);
+    }
+
+    async function commitOnlineTimeoutPass() {
+      if (!db || !roomCode || !currentUser || !isMyTurn() || forceResultScreen || isOnlineTimeoutSubmitting) return;
+      const movesCount = Number(gameState.movesCount ?? gameState.lines.length);
+      const timeoutKey = `${roomCode}:${roomRound}:${gameState.turnNumber}:${movesCount}:${gameState.currentPlayer}`;
+      if (lastOnlineTimeoutKey === timeoutKey) return;
+
+      isOnlineTimeoutSubmitting = true;
+      const owner = myRole;
+      const roomRef = doc(db, 'rooms', roomCode);
+      try {
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(roomRef);
+          if (!snap.exists()) return;
+          const data = snap.data();
+          if (data.status !== 'playing' || data.currentPlayer !== owner) return;
+          const limitSec = Number(data.turnTimeLimitSec || 0);
+          const startedAt = Number(data.turnStartedAt || 0);
+          if (limitSec <= 0 || !startedAt) return;
+          if (Date.now() - startedAt < limitSec * 1000) return;
+
+          const firstPlayer = (data.firstPlayer === 1 || data.firstPlayer === 2) ? data.firstPlayer : 1;
+          const curMoves = Number(data.movesCount ?? (data.lines?.length || 0));
+          const nextMoves = curMoves + 1;
+          const isSecondMoverOfRound = owner !== firstPlayer;
+          const curTurn = data.turn ?? 1;
+          const nextTurn = isSecondMoverOfRound ? curTurn + 1 : curTurn;
+          const isFinished = nextMoves >= MAX_TURNS * 2 || nextTurn > MAX_TURNS;
+
+          tx.update(roomRef, {
+            currentPlayer: owner === 1 ? 2 : 1,
+            movesCount: nextMoves,
+            turn: isFinished ? MAX_TURNS : nextTurn,
+            status: isFinished ? 'finished' : 'playing',
+            turnStartedAt: isFinished ? null : Date.now(),
+            [`lastSeen.${currentUser.uid}`]: Date.now()
+          });
+        });
+        lastOnlineTimeoutKey = timeoutKey;
+      } catch (e) {
+        console.warn('Online timeout pass failed:', e);
+      } finally {
+        isOnlineTimeoutSubmitting = false;
+      }
+    }
+
+    function syncOnlineTurnTimer() {
+      stopOnlineTurnTimer();
+      if (mode !== 'online' || forceResultScreen || gameState.status !== 'playing' || onlineTurnTimeLimitSec <= 0 || !onlineTurnStartedAt) {
+        updateTurnTimerBadge();
+        return;
+      }
+
+      const tick = () => {
+        updateTurnTimerBadge();
+        if (isMyTurn() && getOnlineRemainingSec() <= 0) {
+          stopOnlineTurnTimer();
+          commitOnlineTimeoutPass();
+        }
+      };
+
+      tick();
+      onlineTimerInterval = setInterval(tick, 1000);
+    }
+
     function updateTurnTimerBadge() {
       const badge = document.getElementById('turn-timer-badge');
       if (!badge) return;
+
+      if (mode === 'online') {
+        if (forceResultScreen || gameState.status !== 'playing' || onlineTurnTimeLimitSec <= 0 || !onlineTurnStartedAt) {
+          badge.classList.add('hidden');
+          return;
+        }
+        const rem = getOnlineRemainingSec();
+        badge.textContent = `残り ${rem}秒`;
+        badge.className = `text-[11px] font-mono-math font-bold mt-0.5 ${
+          rem <= 10 ? 'text-rose-400' : 'text-emerald-300'
+        }`;
+        badge.classList.remove('hidden');
+        return;
+      }
 
       const isTimerActiveMode = (mode === 'cpu' || mode === 'local') && turnTimeLimitSec > 0;
       if (!isTimerActiveMode || forceResultScreen || gameState.status !== 'playing') {
@@ -2325,8 +2431,11 @@
 
       roomRound = Number(data.round || 1);
       latestRematchState = data.rematch || null;
+      onlineTurnTimeLimitSec = Number(data.turnTimeLimitSec || 0);
+      onlineTurnStartedAt = Number(data.turnStartedAt || 0);
 
       if (data.status === 'playing') {
+        lastOnlineTimeoutKey = '';
         elWaiting.classList.add('hidden');
         const activeCode = roomCode || activeRoomCodeForSync;
         const movesCount = Number(data.movesCount ?? gameState.lines.length);
@@ -2346,6 +2455,7 @@
       }
       renderAll();
       updateRematchUI(data);
+      syncOnlineTurnTimer();
       evaluateOpponentPresence();
     }
 
@@ -2466,9 +2576,10 @@
       }
     }
 
-    async function createOnlineRoom() {
+    async function createOnlineRoom(selectedLimitSec = 0) {
       const statusEl = document.getElementById('lobby-status');
       resetOfflineTurnTimerState();
+      resetOnlineTurnTimerState();
       const ok = await ensureAuth();
       if (!ok || !db || !currentUser) {
         statusEl.textContent = 'ログインに失敗しました。Firebase設定と匿名認証を確認してください。';
@@ -2479,9 +2590,12 @@
       const deck = createShuffledDeck();
       const hand1 = deck.splice(0, 6);
       const firstPlayer = pickRandomFirstPlayer();
+      const limitSec = Number(selectedLimitSec || 0);
       lastAnnouncedTurnKey = '';
       forceResultScreen = false;
       pendingCleanupRoomCode = '';
+      onlineTurnTimeLimitSec = limitSec;
+      onlineTurnStartedAt = 0;
 
       gameState = {
         status: 'waiting',
@@ -2503,6 +2617,8 @@
         turn: 1,
         currentPlayer: firstPlayer,
         movesCount: 0,
+        turnTimeLimitSec: limitSec,
+        turnStartedAt: null,
         lines: [],
         territories: [],
         deck,
@@ -2607,6 +2723,7 @@
         status: 'playing',
         currentPlayer: startPlayer,
         movesCount: data.movesCount ?? 0,
+        turnStartedAt: now,
         deck,
         handCounts: nextCounts,
         [`lastSeen.${currentUser.uid}`]: now,
@@ -2854,6 +2971,7 @@
             [owner]: nextHand.length
           };
 
+          const now = Date.now();
           tx.update(roomRef, {
             lines: allLines,
             territories: nextTerritories,
@@ -2862,8 +2980,9 @@
             movesCount: nextMoves,
             turn: isFinished ? MAX_TURNS : nextTurn,
             status: isFinished ? 'finished' : 'playing',
+            turnStartedAt: isFinished ? null : now,
             handCounts: nextHandCounts,
-            [`lastSeen.${currentUser.uid}`]: Date.now()
+            [`lastSeen.${currentUser.uid}`]: now
           });
 
           tx.set(handRef, { cards: nextHand });
@@ -2890,6 +3009,7 @@
     }
 
     function detachOnlineListenersOnly() {
+      stopOnlineTurnTimer();
       stopPresenceMonitors();
       if (unsubRoom) {
         unsubRoom();
@@ -2956,11 +3076,12 @@
       pendingCleanupRoomCode = '';
 
       clearCpuTimer();
-      stopTurnTimer();          // ★ 追加
-      turnTimeLimitSec = 0;     // ★ 追加
-      remainingTurnSec = 0;     // ★ 追加
-      lastTimerTurnKey = '';    // ★ 追加
-      pendingMatchMode = null;  // ★ 追加
+      stopTurnTimer();
+      resetOnlineTurnTimerState();
+      turnTimeLimitSec = 0;
+      remainingTurnSec = 0;
+      lastTimerTurnKey = '';
+      pendingMatchMode = null;
       try {
         leaveOnlineRoom();
       } catch (_) {}
@@ -3132,13 +3253,8 @@
       }
     });
 
-    document.getElementById('btn-create-room').addEventListener('click', async () => {
-      mode = 'online';
-      const ok = await createOnlineRoom();
-      if (!ok) {
-        clearOnlineSession();
-        mode = 'local';
-      }
+    document.getElementById('btn-create-room').addEventListener('click', () => {
+      openTimeLimitModal('online_room');
     });
 
     document.getElementById('btn-random-match').addEventListener('click', startRandomMatch);
@@ -3230,9 +3346,13 @@
       pendingMatchMode = targetMode;
       const desc = document.getElementById('time-limit-desc');
       if (desc) {
-        desc.textContent = targetMode === 'cpu'
-          ? 'CPU対戦の1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。'
-          : 'ローカル2P対戦の1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
+        if (targetMode === 'cpu') {
+          desc.textContent = 'CPU対戦の1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
+        } else if (targetMode === 'online_room') {
+          desc.textContent = '作成するルームの1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
+        } else {
+          desc.textContent = 'ローカル2P対戦の1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
+        }
       }
       document.getElementById('time-limit-modal')?.classList.remove('hidden');
     }
@@ -3249,10 +3369,22 @@
       if (e.target === e.currentTarget) closeTimeLimitModal();
     });
     document.querySelectorAll('.time-limit-option').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const sec = Number(btn.dataset.timeLimit || 0);
         const targetMode = pendingMatchMode || 'local';
         pendingMatchMode = null;
+        document.getElementById('time-limit-modal')?.classList.add('hidden');
+
+        if (targetMode === 'online_room') {
+          mode = 'online';
+          const ok = await createOnlineRoom(sec);
+          if (!ok) {
+            clearOnlineSession();
+            resetOnlineTurnTimerState();
+            mode = 'local';
+          }
+          return;
+        }
         startOfflineMatch(targetMode, sec);
       });
     });
