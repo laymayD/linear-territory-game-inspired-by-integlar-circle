@@ -331,6 +331,43 @@
       </div>
     </div>
 
+	<!-- ================= 制限時間選択モーダル（CPU / ローカル用） ================= -->
+    <div id="time-limit-modal" class="hidden fixed inset-0 z-[84] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="time-limit-title">
+      <div class="bg-slate-800 border border-slate-500 rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6">
+        <div class="text-xs font-bold tracking-widest text-amber-300 uppercase mb-1">TIME LIMIT</div>
+        <h2 id="time-limit-title" class="text-lg sm:text-xl font-extrabold text-white mb-1">
+          制限時間を選択してください
+        </h2>
+        <p id="time-limit-desc" class="text-xs sm:text-sm text-slate-300 mb-4">
+          時間切れになるとそのターンはパスされ、相手へ交代します。
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-5">
+          <button type="button" data-time-limit="0"
+            class="time-limit-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-sm font-bold text-white transition text-left">
+            制限時間なし
+          </button>
+          <button type="button" data-time-limit="30"
+            class="time-limit-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-sm font-bold text-white transition text-left">
+            1ターン30秒
+          </button>
+          <button type="button" data-time-limit="60"
+            class="time-limit-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-sm font-bold text-white transition text-left">
+            1ターン60秒
+          </button>
+          <button type="button" data-time-limit="120"
+            class="time-limit-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-sm font-bold text-white transition text-left">
+            1ターン120秒
+          </button>
+        </div>
+
+        <button id="btn-cancel-time-limit" type="button"
+          class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl border border-slate-500 transition">
+          キャンセル
+        </button>
+      </div>
+    </div>
+
     <!-- ================= オンライン待機／マッチングオーバーレイ ================= -->
     <div id="waiting-overlay" class="hidden fixed inset-0 z-40 bg-slate-900/90 backdrop-blur-sm flex items-center justify-center p-4">
       <div class="bg-slate-800 border border-slate-600 rounded-2xl p-6 sm:p-8 text-center shadow-2xl max-w-md w-full">
@@ -504,6 +541,7 @@
               <div class="text-[10px] font-bold text-slate-400 uppercase">山札 (裏向き)</div>
               <div id="turn-indicator" class="text-sm font-extrabold text-amber-300 mt-0.5">ターン 1 / 8</div>
               <div id="turn-player-badge" class="text-[11px] font-bold mt-0.5 text-red-400">P1 (赤) のターン</div>
+              <div id="turn-timer-badge" class="hidden text-[11px] font-mono-math font-bold mt-0.5 text-emerald-300">残り --秒</div>
             </div>
           </div>
 
@@ -1881,6 +1919,8 @@
       }
 
       updateEquationPreview();
+      updateTurnTimerBadge(); // ★ 追加
+
     }
 
     function renderAll() {
@@ -1891,11 +1931,129 @@
       }
     }
 
-	function clearCpuTimer() {
+    function clearCpuTimer() {
       if (cpuTimer) {
         clearTimeout(cpuTimer);
         cpuTimer = null;
       }
+    }
+
+    let turnTimeLimitSec = 0; // 0: なし | 30 | 60 | 120
+    let remainingTurnSec = 0;
+    let turnTimerInterval = null;
+    let pendingMatchMode = null; // 'cpu' | 'local' | null
+    let lastTimerTurnKey = '';
+    // （stopTurnTimer, updateTurnTimerBadge, passTurnAndAdvance, syncTurnTimerForCurrentState はそのまま）
+
+    function stopTurnTimer() {
+      if (turnTimerInterval) {
+        clearInterval(turnTimerInterval);
+        turnTimerInterval = null;
+      }
+    }
+
+    function resetOfflineTurnTimerState() {
+      stopTurnTimer();
+      turnTimeLimitSec = 0;
+      remainingTurnSec = 0;
+      lastTimerTurnKey = '';
+      pendingMatchMode = null;
+    }
+
+    function updateTurnTimerBadge() {
+      const badge = document.getElementById('turn-timer-badge');
+      if (!badge) return;
+
+      const isTimerActiveMode = (mode === 'cpu' || mode === 'local') && turnTimeLimitSec > 0;
+      if (!isTimerActiveMode || forceResultScreen || gameState.status !== 'playing') {
+        badge.classList.add('hidden');
+        return;
+      }
+
+      if (mode === 'cpu' && gameState.currentPlayer === cpuRole) {
+        badge.textContent = 'CPU思考中（タイマー停止）';
+        badge.className = 'text-[11px] font-mono-math font-bold mt-0.5 text-slate-400';
+        badge.classList.remove('hidden');
+        return;
+      }
+
+      badge.textContent = `残り ${remainingTurnSec}秒`;
+      badge.className = `text-[11px] font-mono-math font-bold mt-0.5 ${
+        remainingTurnSec <= 10 ? 'text-rose-400' : 'text-emerald-300'
+      }`;
+      badge.classList.remove('hidden');
+    }
+
+    function passTurnAndAdvance(owner, reasonToast = '') {
+      const firstPlayer = (gameState.firstPlayer === 1 || gameState.firstPlayer === 2) ? gameState.firstPlayer : 1;
+      const nextMoves = Number(gameState.movesCount ?? gameState.lines.length) + 1;
+      const isSecondMoverOfRound = owner !== firstPlayer;
+      const nextTurn = isSecondMoverOfRound ? gameState.turnNumber + 1 : gameState.turnNumber;
+
+      gameState.movesCount = nextMoves;
+      if (nextMoves >= MAX_TURNS * 2 || nextTurn > MAX_TURNS) {
+        gameState.status = 'finished';
+        gameState.turnNumber = MAX_TURNS;
+        stopTurnTimer();
+      } else {
+        gameState.turnNumber = nextTurn;
+      }
+      gameState.currentPlayer = owner === 1 ? 2 : 1;
+      selIdxA = null;
+      selIdxB = null;
+      renderAll();
+
+      if (reasonToast) {
+        showOrderToast(reasonToast, mode === 'cpu' ? gameState.currentPlayer === myRole : true);
+      }
+      if (mode === 'cpu' && gameState.status === 'playing' && gameState.currentPlayer === cpuRole) {
+        scheduleCpuTurn();
+      }
+    }
+
+    function syncTurnTimerForCurrentState() {
+      const isTimerActiveMode = (mode === 'cpu' || mode === 'local') && turnTimeLimitSec > 0;
+      if (!isTimerActiveMode || forceResultScreen || gameState.status !== 'playing') {
+        stopTurnTimer();
+        lastTimerTurnKey = '';
+        updateTurnTimerBadge();
+        return;
+      }
+
+      if (mode === 'cpu' && gameState.currentPlayer === cpuRole) {
+        stopTurnTimer();
+        updateTurnTimerBadge();
+        return;
+      }
+
+      const movesCount = Number(gameState.movesCount ?? gameState.lines.length);
+      const turnKey = `${mode}:${turnTimeLimitSec}:${gameState.turnNumber}:${movesCount}:${gameState.currentPlayer}`;
+      if (lastTimerTurnKey !== turnKey) {
+        lastTimerTurnKey = turnKey;
+        remainingTurnSec = turnTimeLimitSec;
+      }
+
+      stopTurnTimer();
+      updateTurnTimerBadge();
+      turnTimerInterval = setInterval(() => {
+        if (forceResultScreen || gameState.status !== 'playing') {
+          stopTurnTimer();
+          return;
+        }
+        remainingTurnSec = Math.max(0, remainingTurnSec - 1);
+        updateTurnTimerBadge();
+
+        if (remainingTurnSec <= 0) {
+          stopTurnTimer();
+          const timedOutPlayer = gameState.currentPlayer;
+          lastTimerTurnKey = '';
+          const toastMsg = mode === 'cpu'
+            ? '時間切れ！ターンをパスしました'
+            : `P${timedOutPlayer} 時間切れ！パスして交代します`;
+          passTurnAndAdvance(timedOutPlayer, toastMsg);
+        }
+      }, 1000);
+    }
     }
 
     function applyTurnResult(owner, line, usedIndices) {
@@ -1929,6 +2087,7 @@
       selIdxA = null;
       selIdxB = null;
       renderAll();
+      syncTurnTimerForCurrentState();
 
       if (mode === 'cpu' && gameState.status === 'playing' && gameState.currentPlayer === cpuRole) {
         scheduleCpuTurn();
@@ -2003,20 +2162,9 @@
 
         const move = chooseCpuMove();
         if (!move) {
-          // 合法手がない場合のみターンをパスして終了判定へ進める
-          const firstPlayer = (gameState.firstPlayer === 1 || gameState.firstPlayer === 2) ? gameState.firstPlayer : 1;
-          const nextMoves = Number(gameState.movesCount ?? gameState.lines.length) + 1;
-          const isSecondMoverOfRound = cpuRole !== firstPlayer;
-          const nextTurn = isSecondMoverOfRound ? gameState.turnNumber + 1 : gameState.turnNumber;
-          gameState.movesCount = nextMoves;
-          if (nextMoves >= MAX_TURNS * 2 || nextTurn > MAX_TURNS) {
-            gameState.status = 'finished';
-            gameState.turnNumber = MAX_TURNS;
-          } else {
-            gameState.turnNumber = nextTurn;
-          }
-          gameState.currentPlayer = myRole;
-          renderAll();
+          // ★ 置換（従来の自前パス処理を削除）
+          passTurnAndAdvance(cpuRole, 'あなたのターンです');
+          playTurnChime();
           return;
         }
 
@@ -2266,6 +2414,7 @@
     }
 
     async function restoreOnlineSessionIfAny() {
+      resetOfflineTurnTimerState();
       if (forceResultScreen) return;
       const saved = readOnlineSession();
       if (!saved || !db) return;
@@ -2320,6 +2469,7 @@
 
     async function createOnlineRoom() {
       const statusEl = document.getElementById('lobby-status');
+      resetOfflineTurnTimerState();
       const ok = await ensureAuth();
       if (!ok || !db || !currentUser) {
         statusEl.textContent = 'ログインに失敗しました。Firebase設定と匿名認証を確認してください。';
@@ -2372,6 +2522,7 @@
     async function joinOnlineRoom(code, options = {}) {
       const { skipDeckMutation = false } = options;
       const statusEl = document.getElementById('lobby-status');
+      resetOfflineTurnTimerState();
       const ok = await ensureAuth();
       if (!ok || !db || !currentUser) {
         statusEl.textContent = 'ログインに失敗しました。Firebase設定と匿名認証を確認してください。';
@@ -2474,6 +2625,7 @@
 
     async function startRandomMatch() {
       const statusEl = document.getElementById('lobby-status');
+      resetOfflineTurnTimerState();
       const ok = await ensureAuth();
       if (!ok || !db || !currentUser) {
         statusEl.textContent = 'ログインに失敗しました。Firebase設定と匿名認証を確認してください。';
@@ -2640,6 +2792,10 @@
     }
 
     async function commitOnlineTurn(newLine, usedIndices) {
+      stopTurnTimer();          // ★ 追加
+      turnTimeLimitSec = 0;     // ★ 追加
+      remainingTurnSec = 0;     // ★ 追加
+      lastTimerTurnKey = '';    // ★ 追加
       if (!db || !roomCode || !currentUser || !isMyTurn() || forceResultScreen) return false;
 
       const owner = myRole;
@@ -2801,27 +2957,17 @@
       pendingCleanupRoomCode = '';
 
       clearCpuTimer();
+      stopTurnTimer();          // ★ 追加
+      turnTimeLimitSec = 0;     // ★ 追加
+      remainingTurnSec = 0;     // ★ 追加
+      lastTimerTurnKey = '';    // ★ 追加
+      pendingMatchMode = null;  // ★ 追加
       try {
         leaveOnlineRoom();
       } catch (_) {}
-
-      mode = 'local';
-      myRole = 1;
-      cpuRole = 2;
-
-      try {
-        resetUiAndSelection();
-      } catch (_) {}
-
-      try {
-        gameState = initNewGameState();
-      } catch (_) {}
-
-      elWaiting?.classList.add('hidden');
-      elOpponentLeft?.classList.add('hidden');
-      elGameOver?.classList.add('hidden');
+      // ...
       document.getElementById('exit-confirm-modal')?.classList.add('hidden');
-      document.getElementById('disconnect-banner')?.classList.add('hidden');
+      document.getElementById('time-limit-modal')?.classList.add('hidden'); // ★ 追加
       document.getElementById('result-subtitle')?.classList.add('hidden');
 
       const lobbyStatus = document.getElementById('lobby-status');
@@ -2903,7 +3049,13 @@
         }
         if (!document.getElementById('rules-modal')?.classList.contains('hidden')) {
           closeRulesModal();
+          return;
         }
+        if (!document.getElementById('time-limit-modal')?.classList.contains('hidden')) {
+          closeTimeLimitModal();
+          return;
+        }
+
       }
     });
 
@@ -3037,8 +3189,9 @@
       returnToLobbyFromResult();
     });
 
-    document.getElementById('btn-cpu-mode').addEventListener('click', () => {
+    function startOfflineMatch(targetMode, selectedLimitSec) {
       clearCpuTimer();
+      stopTurnTimer();
       leaveOnlineRoom();
       forceResultScreen = false;
       opponentLeftDismissed = false;
@@ -3046,39 +3199,63 @@
       document.getElementById('result-subtitle')?.classList.add('hidden');
       elGameOver.classList.add('hidden');
       elOpponentLeft.classList.add('hidden');
-      mode = 'cpu';
-      myRole = 1;
-      cpuRole = 2;
-      cpuDifficulty = document.getElementById('select-cpu-difficulty')?.value || 'lv2';
-      resetUiAndSelection();
-      gameState = initNewGameState();
-      elLobby.classList.add('hidden');
-      elWaiting.classList.add('hidden');
-      renderAll();
-      if (gameState.currentPlayer === cpuRole) {
-        scheduleCpuTurn();
-      } else {
-        showOrderToast('あなたのターンです (P1:赤)', true);
-      }
-    });
+      document.getElementById('time-limit-modal')?.classList.add('hidden');
 
-    document.getElementById('btn-local-mode').addEventListener('click', () => {
-      clearCpuTimer();
-      leaveOnlineRoom();
-      forceResultScreen = false;
-      opponentLeftDismissed = false;
-      pendingCleanupRoomCode = '';
-      document.getElementById('result-subtitle')?.classList.add('hidden');
-      elGameOver.classList.add('hidden');
-      elOpponentLeft.classList.add('hidden');
-      mode = 'local';
+      mode = targetMode;
       myRole = 1;
       cpuRole = 2;
+      turnTimeLimitSec = selectedLimitSec;
+      remainingTurnSec = selectedLimitSec;
+      lastTimerTurnKey = '';
+      if (targetMode === 'cpu') {
+        cpuDifficulty = document.getElementById('select-cpu-difficulty')?.value || 'lv2';
+      }
+
       resetUiAndSelection();
       gameState = initNewGameState();
       elLobby.classList.add('hidden');
       elWaiting.classList.add('hidden');
       renderAll();
+      syncTurnTimerForCurrentState();
+
+      if (targetMode === 'cpu') {
+        if (gameState.currentPlayer === cpuRole) {
+          scheduleCpuTurn();
+        } else {
+          showOrderToast('あなたのターンです (P1:赤)', true);
+        }
+      }
+    }
+
+    function openTimeLimitModal(targetMode) {
+      pendingMatchMode = targetMode;
+      const desc = document.getElementById('time-limit-desc');
+      if (desc) {
+        desc.textContent = targetMode === 'cpu'
+          ? 'CPU対戦の1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。'
+          : 'ローカル2P対戦の1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
+      }
+      document.getElementById('time-limit-modal')?.classList.remove('hidden');
+    }
+
+    function closeTimeLimitModal() {
+      pendingMatchMode = null;
+      document.getElementById('time-limit-modal')?.classList.add('hidden');
+    }
+
+    document.getElementById('btn-cpu-mode').addEventListener('click', () => openTimeLimitModal('cpu'));
+    document.getElementById('btn-local-mode').addEventListener('click', () => openTimeLimitModal('local'));
+    document.getElementById('btn-cancel-time-limit')?.addEventListener('click', closeTimeLimitModal);
+    document.getElementById('time-limit-modal')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeTimeLimitModal();
+    });
+    document.querySelectorAll('.time-limit-option').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sec = Number(btn.dataset.timeLimit || 0);
+        const targetMode = pendingMatchMode || 'local';
+        pendingMatchMode = null;
+        startOfflineMatch(targetMode, sec);
+      });
     });
 
     document.getElementById('btn-request-rematch')?.addEventListener('click', () => requestOrAcceptRematch(false));
