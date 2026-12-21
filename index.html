@@ -127,7 +127,7 @@
           一次関数陣取りゲーム
         </h1>
         <p class="text-slate-300 text-xs sm:text-sm mb-5">
-          トランプから <span class="text-amber-400 font-bold">a</span> と <span class="text-emerald-400 font-bold">b</span> を選び、自分の直線だけで閉じた領域を作って面積を競おう！（各8ターン）
+          トランプから <span class="text-amber-400 font-bold">a</span> と <span class="text-emerald-400 font-bold">b</span> を選び、自分の直線だけで閉じた領域を作って面積を競おう！（デフォルト各8ターン・カスタム6〜10ターン）
         </p>
 
         <div class="grid grid-cols-1 gap-4 text-left">
@@ -342,6 +342,22 @@
           時間切れになるとそのターンはパスされ、相手へ交代します。
         </p>
 
+        <!-- ターン数設定（6〜10ターン・1ターン刻み） -->
+        <div class="mb-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold text-sky-300">ターン数（各プレイヤー）</span>
+            <span id="custom-max-turns-label" class="text-xs font-mono-math font-bold text-white">8 ターン</span>
+          </div>
+          <div class="grid grid-cols-5 gap-1.5">
+            <button type="button" data-max-turns="6" class="max-turns-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg py-2 text-xs font-bold text-white transition">6</button>
+            <button type="button" data-max-turns="7" class="max-turns-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg py-2 text-xs font-bold text-white transition">7</button>
+            <button type="button" data-max-turns="8" class="max-turns-option bg-sky-700 border-sky-400 border rounded-lg py-2 text-xs font-bold text-white transition">8</button>
+            <button type="button" data-max-turns="9" class="max-turns-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg py-2 text-xs font-bold text-white transition">9</button>
+            <button type="button" data-max-turns="10" class="max-turns-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg py-2 text-xs font-bold text-white transition">10</button>
+          </div>
+        </div>
+
+        <div class="text-xs font-bold text-amber-300 mb-1.5">制限時間（選択して開始）</div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-5">
           <button type="button" data-time-limit="0"
             class="time-limit-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-sm font-bold text-white transition text-left">
@@ -1175,7 +1191,15 @@
     // =========================================================================
     // 4. ゲーム状態管理
     // =========================================================================
-    const MAX_TURNS = 8;
+    const DEFAULT_MAX_TURNS = 8;
+    let maxTurns = DEFAULT_MAX_TURNS; // 6〜10（デフォルト8）
+    let selectedCustomMaxTurns = DEFAULT_MAX_TURNS;
+
+    function clampMaxTurns(value) {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return DEFAULT_MAX_TURNS;
+      return Math.min(10, Math.max(6, Math.round(n)));
+    }
 
     let mode = 'local'; // 'local' | 'online' | 'cpu'
     let myRole = 1;
@@ -1866,7 +1890,7 @@
       });
 
       document.getElementById('deck-count').textContent = String(gameState.deck.length);
-      document.getElementById('turn-indicator').textContent = `ターン ${gameState.turnNumber} / ${MAX_TURNS}`;
+      document.getElementById('turn-indicator').textContent = `ターン ${gameState.turnNumber} / ${maxTurns}`;
 
       const turnBadge = document.getElementById('turn-player-badge');
       if (forceResultScreen || gameState.status === 'finished') {
@@ -2014,16 +2038,16 @@
           const isSecondMoverOfRound = owner !== firstPlayer;
           const curTurn = data.turn ?? 1;
           const nextTurn = isSecondMoverOfRound ? curTurn + 1 : curTurn;
-          const isFinished = nextMoves >= MAX_TURNS * 2 || nextTurn > MAX_TURNS;
-
-          tx.update(roomRef, {
-            currentPlayer: owner === 1 ? 2 : 1,
-            movesCount: nextMoves,
-            turn: isFinished ? MAX_TURNS : nextTurn,
-            status: isFinished ? 'finished' : 'playing',
-            turnStartedAt: isFinished ? null : Date.now(),
-            [`lastSeen.${currentUser.uid}`]: Date.now()
-          });
+          const roomMaxTurns = clampMaxTurns(data.maxTurns ?? maxTurns);
+	  const isFinished = nextMoves >= roomMaxTurns * 2 || nextTurn > roomMaxTurns;
+	  tx.update(roomRef, {
+  	    currentPlayer: owner === 1 ? 2 : 1,
+  	    movesCount: nextMoves,
+  	    turn: isFinished ? roomMaxTurns : nextTurn,
+	    status: isFinished ? 'finished' : 'playing',
+	    turnStartedAt: isFinished ? null : Date.now(),
+	    [`lastSeen.${currentUser.uid}`]: Date.now()
+	  });
         });
         lastOnlineTimeoutKey = timeoutKey;
       } catch (e) {
@@ -2097,10 +2121,10 @@
       const nextTurn = isSecondMoverOfRound ? gameState.turnNumber + 1 : gameState.turnNumber;
 
       gameState.movesCount = nextMoves;
-      if (nextMoves >= MAX_TURNS * 2 || nextTurn > MAX_TURNS) {
-        gameState.status = 'finished';
-        gameState.turnNumber = MAX_TURNS;
-        stopTurnTimer();
+      if (nextMoves >= maxTurns * 2 || nextTurn > maxTurns) {
+  	gameState.status = 'finished';
+  	gameState.turnNumber = maxTurns;
+  	stopTurnTimer();
       } else {
         gameState.turnNumber = nextTurn;
       }
@@ -2179,12 +2203,12 @@
       const nextMoves = currentMoves + 1;
       const isSecondMoverOfRound = owner !== firstPlayer;
       const nextTurn = isSecondMoverOfRound ? gameState.turnNumber + 1 : gameState.turnNumber;
-      const isFinished = nextMoves >= MAX_TURNS * 2 || nextTurn > MAX_TURNS;
+      const isFinished = nextMoves >= maxTurns * 2 || nextTurn > maxTurns;
 
       gameState.movesCount = nextMoves;
       if (isFinished) {
         gameState.status = 'finished';
-        gameState.turnNumber = MAX_TURNS;
+        gameState.turnNumber = maxTurns;
       } else {
         gameState.turnNumber = nextTurn;
       }
@@ -2421,8 +2445,8 @@
       opponentUidForPresence = getOpponentUid(data);
 
       gameState.status = data.status || 'waiting';
+      maxTurns = clampMaxTurns(data.maxTurns);
       gameState.firstPlayer = (data.firstPlayer === 1 || data.firstPlayer === 2) ? data.firstPlayer : 1;
-      gameState.turnNumber = data.turn ?? 1;
       gameState.currentPlayer = data.currentPlayer ?? gameState.firstPlayer;
       gameState.lines = Array.isArray(data.lines) ? data.lines : [];
       gameState.territories = Array.isArray(data.territories) ? data.territories : [];
@@ -2576,7 +2600,7 @@
       }
     }
 
-    async function createOnlineRoom(selectedLimitSec = 0) {
+    async function createOnlineRoom(selectedLimitSec = 0, selectedTurns = DEFAULT_MAX_TURNS) {
       const statusEl = document.getElementById('lobby-status');
       resetOfflineTurnTimerState();
       resetOnlineTurnTimerState();
@@ -2591,6 +2615,8 @@
       const hand1 = deck.splice(0, 6);
       const firstPlayer = pickRandomFirstPlayer();
       const limitSec = Number(selectedLimitSec || 0);
+      const roomMaxTurns = clampMaxTurns(selectedTurns);
+      maxTurns = roomMaxTurns;
       lastAnnouncedTurnKey = '';
       forceResultScreen = false;
       pendingCleanupRoomCode = '';
@@ -2624,7 +2650,8 @@
         deck,
         handCounts: { 1: hand1.length, 2: 0 },
         lastSeen: { [currentUser.uid]: Date.now() },
-        leftBy: null
+        leftBy: null,
+	maxTurns: roomMaxTurns,
       });
 
       await startOnlineHandSync(code, 1, hand1);
@@ -2847,6 +2874,8 @@
             throw new Error('SELF_CANCELLED');
           }
 
+    	  maxTurns = DEFAULT_MAX_TURNS;
+
           const roomRef = doc(db, 'rooms', code);
           tx.set(roomRef, {
             hostUid: myUid,
@@ -2861,7 +2890,8 @@
             deck,
             handCounts: { 1: hand1.length, 2: 6 },
             lastSeen: { [myUid]: now, [oppUid]: now },
-            leftBy: null
+            leftBy: null,
+            maxTurns: DEFAULT_MAX_TURNS,
           });
 
           tx.update(oppQueueRef, { status: 'matched', roomCode: code, updatedAt: now, matchedAt: now });
@@ -2908,10 +2938,6 @@
     }
 
     async function commitOnlineTurn(newLine, usedIndices) {
-      stopTurnTimer();          // ★ 追加
-      turnTimeLimitSec = 0;     // ★ 追加
-      remainingTurnSec = 0;     // ★ 追加
-      lastTimerTurnKey = '';    // ★ 追加
       if (!db || !roomCode || !currentUser || !isMyTurn() || forceResultScreen) return false;
 
       const owner = myRole;
@@ -2963,7 +2989,8 @@
           const currentTurn = roomData.turn ?? 1;
           const nextPlayer = owner === 1 ? 2 : 1;
           const nextTurn = isSecondMoverOfRound ? currentTurn + 1 : currentTurn;
-          const isFinished = nextMoves >= MAX_TURNS * 2 || nextTurn > MAX_TURNS;
+          const roomMaxTurns = clampMaxTurns(roomData.maxTurns ?? maxTurns);
+	  const isFinished = nextMoves >= roomMaxTurns * 2 || nextTurn > roomMaxTurns;
 
           const nextHandCounts = {
             1: roomData.handCounts?.[1] ?? 6,
@@ -2978,7 +3005,7 @@
             deck: currentDeck,
             currentPlayer: nextPlayer,
             movesCount: nextMoves,
-            turn: isFinished ? MAX_TURNS : nextTurn,
+            turn: isFinished ? roomMaxTurns : nextTurn,
             status: isFinished ? 'finished' : 'playing',
             turnStartedAt: isFinished ? null : now,
             handCounts: nextHandCounts,
@@ -3103,6 +3130,8 @@
       } catch (_) {}
 
       document.getElementById('lines-modal')?.classList.add('hidden');
+
+      maxTurns = DEFAULT_MAX_TURNS;
 
       return targetCode;
     }
@@ -3304,21 +3333,30 @@
       returnToLobbyFromResult();
     });
 
-    function startOfflineMatch(targetMode, selectedLimitSec) {
+    function updateMaxTurnsOptionUI() {
+      const label = document.getElementById('custom-max-turns-label');
+      if (label) label.textContent = `${selectedCustomMaxTurns} ターン`;
+      document.querySelectorAll('.max-turns-option').forEach(btn => {
+        const val = Number(btn.dataset.maxTurns || DEFAULT_MAX_TURNS);
+        const isActive = val === selectedCustomMaxTurns;
+        btn.className = isActive
+          ? 'max-turns-option bg-sky-700 border-sky-400 border rounded-lg py-2 text-xs font-bold text-white transition'
+          : 'max-turns-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg py-2 text-xs font-bold text-white transition';
+      });
+    }
+
+    function startOfflineMatch(targetMode, selectedLimitSec, selectedTurns = DEFAULT_MAX_TURNS) {
       clearCpuTimer();
       stopTurnTimer();
-      leaveOnlineRoom();
+      resetOnlineTurnTimerState();
       forceResultScreen = false;
       opponentLeftDismissed = false;
       pendingCleanupRoomCode = '';
-      document.getElementById('result-subtitle')?.classList.add('hidden');
-      elGameOver.classList.add('hidden');
-      elOpponentLeft.classList.add('hidden');
-      document.getElementById('time-limit-modal')?.classList.add('hidden');
 
       mode = targetMode;
       myRole = 1;
       cpuRole = 2;
+      maxTurns = clampMaxTurns(selectedTurns);
       turnTimeLimitSec = selectedLimitSec;
       remainingTurnSec = selectedLimitSec;
       lastTimerTurnKey = '';
@@ -3344,6 +3382,8 @@
 
     function openTimeLimitModal(targetMode) {
       pendingMatchMode = targetMode;
+      selectedCustomMaxTurns = DEFAULT_MAX_TURNS;
+      updateMaxTurnsOptionUI();
       const desc = document.getElementById('time-limit-desc');
       if (desc) {
         if (targetMode === 'cpu') {
@@ -3368,16 +3408,24 @@
     document.getElementById('time-limit-modal')?.addEventListener('click', (e) => {
       if (e.target === e.currentTarget) closeTimeLimitModal();
     });
+    document.querySelectorAll('.max-turns-option').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedCustomMaxTurns = clampMaxTurns(btn.dataset.maxTurns);
+        updateMaxTurnsOptionUI();
+      });
+    });
+
     document.querySelectorAll('.time-limit-option').forEach(btn => {
       btn.addEventListener('click', async () => {
         const sec = Number(btn.dataset.timeLimit || 0);
+        const turns = clampMaxTurns(selectedCustomMaxTurns);
         const targetMode = pendingMatchMode || 'local';
         pendingMatchMode = null;
         document.getElementById('time-limit-modal')?.classList.add('hidden');
 
         if (targetMode === 'online_room') {
           mode = 'online';
-          const ok = await createOnlineRoom(sec);
+          const ok = await createOnlineRoom(sec, turns);
           if (!ok) {
             clearOnlineSession();
             resetOnlineTurnTimerState();
@@ -3385,7 +3433,7 @@
           }
           return;
         }
-        startOfflineMatch(targetMode, sec);
+        startOfflineMatch(targetMode, sec, turns);
       });
     });
 
