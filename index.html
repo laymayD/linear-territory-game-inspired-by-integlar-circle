@@ -334,12 +334,12 @@
 	<!-- ================= 制限時間選択モーダル（CPU / ローカル用） ================= -->
     <div id="time-limit-modal" class="hidden fixed inset-0 z-[84] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="time-limit-title">
       <div class="bg-slate-800 border border-slate-500 rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6">
-        <div class="text-xs font-bold tracking-widest text-amber-300 uppercase mb-1">TIME LIMIT</div>
+        <div class="text-xs font-bold tracking-widest text-amber-300 uppercase mb-1">MATCH SETTINGS</div>
         <h2 id="time-limit-title" class="text-lg sm:text-xl font-extrabold text-white mb-1">
-          制限時間を選択してください
+          ターン数と制限時間を選択してください
         </h2>
         <p id="time-limit-desc" class="text-xs sm:text-sm text-slate-300 mb-4">
-          時間切れになるとそのターンはパスされ、相手へ交代します。
+          ターン数と1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。
         </p>
 
         <!-- ターン数設定（6〜10ターン・1ターン刻み） -->
@@ -3387,11 +3387,11 @@
       const desc = document.getElementById('time-limit-desc');
       if (desc) {
         if (targetMode === 'cpu') {
-          desc.textContent = 'CPU対戦の1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
+          desc.textContent = 'CPU対戦のターン数と1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
         } else if (targetMode === 'online_room') {
-          desc.textContent = '作成するルームの1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
+          desc.textContent = '作成するルームのターン数と1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
         } else {
-          desc.textContent = 'ローカル2P対戦の1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
+          desc.textContent = 'ローカル2P対戦のターン数と1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
         }
       }
       document.getElementById('time-limit-modal')?.classList.remove('hidden');
