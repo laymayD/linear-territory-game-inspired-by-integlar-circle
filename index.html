@@ -3061,7 +3061,7 @@
       myRole = 1;
       resetUiAndSelection();
     }
-    }
+
 
     async function finishGameByOpponentLeft() {
       const targetCode = roomCode || activeRoomCodeForSync || pendingCleanupRoomCode;
@@ -3121,10 +3121,6 @@
         leaveOnlineRoom();
       } catch (_) {}
 
-      gameState = initNewGameState();
-      gameState.status = 'waiting';
-      resetUiAndSelection();
-
       document.getElementById('exit-confirm-modal')?.classList.add('hidden');
       document.getElementById('time-limit-modal')?.classList.add('hidden');
       document.getElementById('result-subtitle')?.classList.add('hidden');
@@ -3141,6 +3137,11 @@
         elLobby.classList.remove('hidden');
         elLobby.style.display = '';
       }
+
+      // ★ renderAll() の直前でゲーム状態とUI選択状態をリセット
+      gameState = initNewGameState();
+      gameState.status = 'waiting';
+      resetUiAndSelection();
 
       try {
         renderAll();
