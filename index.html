@@ -3103,6 +3103,9 @@
       forceResultScreen = false;
       opponentLeftDismissed = false;
       pendingCleanupRoomCode = '';
+      roomRound = 1;
+      latestRematchState = null;
+      syncedRematchRound = 0;
 
       clearCpuTimer();
       stopTurnTimer();
@@ -3114,10 +3117,20 @@
       try {
         leaveOnlineRoom();
       } catch (_) {}
-      // ...
+
+      mode = 'local';
+      myRole = 1;
+      gameState = initNewGameState();
+      gameState.status = 'waiting';
+      resetUiAndSelection();
+
       document.getElementById('exit-confirm-modal')?.classList.add('hidden');
-      document.getElementById('time-limit-modal')?.classList.add('hidden'); // ★ 追加
+      document.getElementById('time-limit-modal')?.classList.add('hidden');
       document.getElementById('result-subtitle')?.classList.add('hidden');
+      document.getElementById('gameover-overlay')?.classList.add('hidden');
+      document.getElementById('waiting-overlay')?.classList.add('hidden');
+      document.getElementById('opponent-left-overlay')?.classList.add('hidden');
+      document.getElementById('disconnect-banner')?.classList.add('hidden');
 
       const lobbyStatus = document.getElementById('lobby-status');
       if (lobbyStatus) lobbyStatus.textContent = '';
@@ -3446,27 +3459,23 @@
       if (mode === 'online' && roomCode && gameState.status === 'finished') {
         sendBestEffortLeave(roomCode);
       }
-      roomRound = 1;
-      latestRematchState = null;
-      syncedRematchRound = 0;
       returnToLobbyFromResult();
     });
 
     window.__forceBackToLobby = () => {
       try {
-        if (typeof returnToLobbyFromResult === 'function') {
-          returnToLobbyFromResult();
+        returnToLobbyFromResult();
+      } catch (_) {
+        document.getElementById('opponent-left-overlay')?.classList.add('hidden');
+        document.getElementById('gameover-overlay')?.classList.add('hidden');
+        document.getElementById('waiting-overlay')?.classList.add('hidden');
+        document.getElementById('exit-confirm-modal')?.classList.add('hidden');
+        document.getElementById('disconnect-banner')?.classList.add('hidden');
+        const lobby = document.getElementById('lobby-screen');
+        if (lobby) {
+          lobby.classList.remove('hidden');
+          lobby.style.display = '';
         }
-      } catch (_) {}
-      document.getElementById('opponent-left-overlay')?.classList.add('hidden');
-      document.getElementById('gameover-overlay')?.classList.add('hidden');
-      document.getElementById('waiting-overlay')?.classList.add('hidden');
-      document.getElementById('exit-confirm-modal')?.classList.add('hidden');
-      document.getElementById('disconnect-banner')?.classList.add('hidden');
-      const lobby = document.getElementById('lobby-screen');
-      if (lobby) {
-        lobby.classList.remove('hidden');
-        lobby.style.display = '';
       }
     };
 
