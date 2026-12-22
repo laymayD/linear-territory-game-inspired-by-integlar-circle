@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>一次関数陣取りゲーム</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script src="[https://cdn.tailwindcss.com](https://cdn.tailwindcss.com)"></script>
+  <link href="[https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap](https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap)" rel="stylesheet">
   <style>
     *, *::before, *::after {
       box-sizing: border-box;
@@ -257,7 +257,7 @@
       </div>
     </div>
 
-<!-- ================= 描画済み関数一覧モーダル ================= -->
+    <!-- ================= 描画済み関数一覧モーダル ================= -->
     <div id="lines-modal" class="hidden fixed inset-0 z-[82] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5" role="dialog" aria-modal="true" aria-labelledby="lines-modal-title">
       <div class="bg-slate-800 border border-slate-500 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88dvh] flex flex-col overflow-hidden">
         <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-700 bg-slate-900/70 shrink-0">
@@ -331,7 +331,7 @@
       </div>
     </div>
 
-	<!-- ================= 制限時間選択モーダル（CPU / ローカル用） ================= -->
+    <!-- ================= 制限時間選択モーダル（CPU / ローカル用） ================= -->
     <div id="time-limit-modal" class="hidden fixed inset-0 z-[84] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="time-limit-title">
       <div class="bg-slate-800 border border-slate-500 rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6">
         <div class="text-xs font-bold tracking-widest text-amber-300 uppercase mb-1">MATCH SETTINGS</div>
@@ -380,6 +380,60 @@
         <button id="btn-cancel-time-limit" type="button"
           class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl border border-slate-500 transition">
           キャンセル
+        </button>
+      </div>
+    </div>
+
+    <!-- ================= 盤面サイズカスタム確認ポップアップ ================= -->
+    <div id="board-size-confirm-modal" class="hidden fixed inset-0 z-[85] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="board-size-confirm-title">
+      <div class="bg-slate-800 border border-slate-500 rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 text-center">
+        <div class="text-xs font-bold tracking-widest text-sky-300 uppercase mb-1">BOARD SIZE</div>
+        <h2 id="board-size-confirm-title" class="text-lg sm:text-xl font-extrabold text-white mb-2">
+          盤面サイズをカスタムしますか？
+        </h2>
+        <p class="text-xs sm:text-sm text-slate-300 mb-5 leading-relaxed">
+          デフォルトの盤面は <span class="font-mono-math text-sky-200 font-bold">[-10, 10]×[-10, 10]</span> です。
+        </p>
+        <div class="flex flex-col gap-2.5">
+          <button id="btn-board-size-yes" type="button"
+            class="w-full bg-sky-600 hover:bg-sky-500 text-white font-bold py-2.5 px-4 rounded-xl transition shadow">
+            はい
+          </button>
+          <button id="btn-board-size-default" type="button"
+            class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 px-4 rounded-xl border border-slate-500 transition">
+            デフォルトの盤面のまま対戦
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 盤面サイズカスタム選択モーダル ================= -->
+    <div id="board-size-modal" class="hidden fixed inset-0 z-[86] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="board-size-modal-title">
+      <div class="bg-slate-800 border border-slate-500 rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6">
+        <div class="text-xs font-bold tracking-widest text-sky-300 uppercase mb-1">CUSTOM BOARD SIZE</div>
+        <h2 id="board-size-modal-title" class="text-lg sm:text-xl font-extrabold text-white mb-1">
+          盤面サイズを選択してください
+        </h2>
+        <p class="text-xs sm:text-sm text-slate-300 mb-4">
+          選択した範囲が対戦ルームの盤面サイズに適用されます。
+        </p>
+        <div class="flex flex-col gap-2.5 mb-4">
+          <button type="button" data-board-bound="10"
+            class="board-size-option w-full bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-sm font-mono-math font-bold text-white transition text-left">
+            [-10, 10]×[-10, 10]
+          </button>
+          <button type="button" data-board-bound="20"
+            class="board-size-option w-full bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-sm font-mono-math font-bold text-white transition text-left">
+            [-20, 20]×[-20, 20]
+          </button>
+          <button type="button" data-board-bound="30"
+            class="board-size-option w-full bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-sm font-mono-math font-bold text-white transition text-left">
+            [-30, 30]×[-30, 30]
+          </button>
+        </div>
+        <button id="btn-cancel-board-size" type="button"
+          class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl border border-slate-500 transition">
+          戻る
         </button>
       </div>
     </div>
@@ -497,7 +551,7 @@
           <div class="flex items-center gap-1.5 text-[11px] text-slate-400 shrink-0">
             <span class="hidden sm:flex items-center gap-1 whitespace-nowrap"><span class="w-3 h-1 bg-red-500 rounded inline-block"></span>P1</span>
             <span class="hidden sm:flex items-center gap-1 whitespace-nowrap"><span class="w-3 h-1 bg-blue-500 rounded inline-block"></span>P2</span>
-            <span class="hidden xl:inline text-slate-500 whitespace-nowrap">[-10, 10]</span>
+            <span id="badge-board-bound" class="hidden xl:inline text-slate-500 whitespace-nowrap">[-10, 10]</span>
             <button id="btn-open-rules" type="button" data-open-rules
               class="text-[11px] font-bold px-2 py-0.5 rounded border border-sky-500/60 bg-sky-950/70 text-sky-200 hover:bg-sky-900/80 transition whitespace-nowrap">
               ルール
@@ -634,8 +688,8 @@
 
   <!-- Firebase SDK (オンライン対戦用) -->
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { initializeApp } from "[https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js](https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js)";
+    import { getAuth, signInAnonymously } from "[https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js](https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js)";
     import {
       getFirestore,
       doc,
@@ -650,7 +704,7 @@
       limit,
       getDocs,
       runTransaction
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    } from "[https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js](https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js)";
 
     // =========================================================================
     // 1. グローバル設定・Firebase初期化
@@ -659,8 +713,8 @@
     const SOUND_STORAGE_KEY = 'linear_game_sound_enabled';
     const HEARTBEAT_INTERVAL_MS = 4000;
     const MATCH_HEARTBEAT_INTERVAL_MS = 5000;
-    const WARN_AFTER_MS = 6000;          // 猶予開始（通信警告バナー表示）
-    const DISCONNECT_AFTER_MS = 30000;   // 復帰猶予（30秒間は再接続を待つ）
+    const WARN_AFTER_MS = 6000;
+    const DISCONNECT_AFTER_MS = 30000;
     const PRESENCE_CHECK_INTERVAL_MS = 1000;
     const MATCH_STALE_MS = 120000;
     const CANVAS_PAD = 16;
@@ -1102,7 +1156,6 @@
       const BOUND_EPS = 1e-5;
       const DIST_EPS = 1e-4;
 
-      // 盤面外枠を「自線の辺」と誤認させないため、十分に大きな初期セルを使う
       const M = 1000;
       let cells = [[
         { x: -M, y: -M }, { x: M, y: -M }, { x: M, y: M }, { x: -M, y: M }
@@ -1121,11 +1174,9 @@
 
       const newTerritories = [];
       for (const cell of cells) {
-        // 1. 初期セル境界（±1000）に触れる＝自線だけで閉じていない領域は除外
         const touchesBound = cell.some(p => Math.abs(p.x) > M - 1 || Math.abs(p.y) > M - 1);
         if (touchesBound) continue;
 
-        // 2. 相手の線が内部を貫通している場合は除外
         let blockedByOpp = false;
         for (const ol of oppLines) {
           const norm = Math.hypot(ol.A, ol.B) || 1;
@@ -1143,10 +1194,8 @@
         }
         if (blockedByOpp) continue;
 
-        // 3. 全頂点が [-10, 10] × [-10, 10]（±1e-5 許容）内かチェック
-        //    ※自線の辺が x=±10 や y=±10 上に一致していてもここは通過する
         const insideViewBounds = cell.every(
-          p => Math.abs(p.x) <= 10 + BOUND_EPS && Math.abs(p.y) <= 10 + BOUND_EPS
+          p => Math.abs(p.x) <= boardBound + BOUND_EPS && Math.abs(p.y) <= boardBound + BOUND_EPS
         );
         if (!insideViewBounds) continue;
 
@@ -1154,7 +1203,6 @@
         if (area <= 1e-5) continue;
         const c = polygonCentroid(cell);
 
-        // 4. 既存陣地との重複除外（二重計上防止）
         const overlapsExisting = existingTerritories.some(t => {
           if (t.owner !== owner || !Array.isArray(t.poly) || t.poly.length < 3) return false;
           if (Math.abs(t.area - area) < 1e-3 && Math.hypot(t.centroid.x - c.x, t.centroid.y - c.y) < 1e-3) {
@@ -1201,6 +1249,17 @@
       const n = Number(value);
       if (!Number.isFinite(n)) return DEFAULT_MAX_TURNS;
       return Math.min(10, Math.max(6, Math.round(n)));
+    }
+
+    const DEFAULT_BOARD_BOUND = 10;
+    let boardBound = DEFAULT_BOARD_BOUND; // 10 | 20 | 30
+    let pendingMatchTurns = DEFAULT_MAX_TURNS;
+    let pendingMatchTimeLimitSec = 0;
+
+    function clampBoardBound(value) {
+      const n = Number(value);
+      if (n === 20 || n === 30) return n;
+      return DEFAULT_BOARD_BOUND;
     }
 
     let mode = 'local'; // 'local' | 'online' | 'cpu'
@@ -1299,9 +1358,10 @@
     function worldToScreen(x, y, size) {
       const pad = CANVAS_PAD;
       const plot = size - pad * 2;
+      const span = boardBound * 2;
       return {
-        sx: pad + ((x + 10) / 20) * plot,
-        sy: pad + ((10 - y) / 20) * plot
+        sx: pad + ((x + boardBound) / span) * plot,
+        sy: pad + ((boardBound - y) / span) * plot
       };
     }
 
@@ -1309,17 +1369,17 @@
       const pad = CANVAS_PAD;
       const plot = size - pad * 2;
       const pts = [];
-      const bounds = [-10, 10];
+      const bounds = [-boardBound, boardBound];
       if (Math.abs(line.B) > EPS) {
         for (const x of bounds) {
           const y = -(line.A * x + line.C) / line.B;
-          if (y >= -10 - EPS && y <= 10 + EPS) pts.push({ x, y });
+          if (y >= -boardBound - EPS && y <= boardBound + EPS) pts.push({ x, y });
         }
       }
       if (Math.abs(line.A) > EPS) {
         for (const y of bounds) {
           const x = -(line.B * y + line.C) / line.A;
-          if (x >= -10 - EPS && x <= 10 + EPS) pts.push({ x, y });
+          if (x >= -boardBound - EPS && x <= boardBound + EPS) pts.push({ x, y });
         }
       }
       if (pts.length < 2) return;
@@ -1471,9 +1531,12 @@
       }
       targetCtx.restore();
 
+      const gridStep = boardBound <= 10 ? 1 : boardBound <= 20 ? 2 : 3;
+      const labelStep = boardBound <= 10 ? 2 : boardBound <= 20 ? 4 : 6;
+
       targetCtx.strokeStyle = '#e2e8f0';
       targetCtx.lineWidth = 1;
-      for (let i = -10; i <= 10; i++) {
+      for (let i = -boardBound; i <= boardBound; i += gridStep) {
         const vx = worldToScreen(i, 0, size).sx;
         const hy = worldToScreen(0, i, size).sy;
         targetCtx.beginPath(); targetCtx.moveTo(vx, pad); targetCtx.lineTo(vx, pad + plot); targetCtx.stroke();
@@ -1494,14 +1557,14 @@
       targetCtx.fillStyle = '#475569';
       targetCtx.font = 'bold 10px Inter, sans-serif';
       targetCtx.textAlign = 'center';
-      for (let i = -10; i <= 10; i += 2) {
+      for (let i = -boardBound; i <= boardBound; i += labelStep) {
         if (i === 0) continue;
         const vx = worldToScreen(i, 0, size).sx;
         targetCtx.fillText(String(i), vx, oy + 12);
       }
       targetCtx.textAlign = 'right';
       targetCtx.textBaseline = 'middle';
-      for (let i = -10; i <= 10; i += 2) {
+      for (let i = -boardBound; i <= boardBound; i += labelStep) {
         if (i === 0) continue;
         const hy = worldToScreen(0, i, size).sy;
         targetCtx.fillText(String(i), ox - 5, hy);
@@ -1576,7 +1639,7 @@
       requestAnimationFrame(() => renderResultBoardCanvas());
     }
 
-	function isLinesModalOpen() {
+    function isLinesModalOpen() {
       const modal = document.getElementById('lines-modal');
       return Boolean(modal && !modal.classList.contains('hidden'));
     }
@@ -1926,6 +1989,10 @@
 
       const badgeMode = document.getElementById('badge-mode');
       const badgeRoom = document.getElementById('badge-room');
+      const badgeBound = document.getElementById('badge-board-bound');
+      if (badgeBound) {
+        badgeBound.textContent = `[-${boardBound}, ${boardBound}]`;
+      }
       if (mode === 'online') {
         badgeMode.textContent = 'ONLINE';
         badgeRoom.textContent = `ROOM: ${roomCode || '------'}`;
@@ -1946,8 +2013,7 @@
       }
 
       updateEquationPreview();
-      updateTurnTimerBadge(); // ★ 追加
-
+      updateTurnTimerBadge();
     }
 
     function renderAll() {
@@ -1991,7 +2057,6 @@
       lastOnlineTimeoutKey = '';
       isOnlineTimeoutSubmitting = false;
     }
-    // （stopTurnTimer, updateTurnTimerBadge, passTurnAndAdvance, syncTurnTimerForCurrentState はそのまま）
 
     function stopTurnTimer() {
       if (turnTimerInterval) {
@@ -2041,15 +2106,15 @@
           const curTurn = data.turn ?? 1;
           const nextTurn = isSecondMoverOfRound ? curTurn + 1 : curTurn;
           const roomMaxTurns = clampMaxTurns(data.maxTurns ?? maxTurns);
-	  const isFinished = nextMoves >= roomMaxTurns * 2 || nextTurn > roomMaxTurns;
-	  tx.update(roomRef, {
-  	    currentPlayer: owner === 1 ? 2 : 1,
-  	    movesCount: nextMoves,
-  	    turn: isFinished ? roomMaxTurns : nextTurn,
-	    status: isFinished ? 'finished' : 'playing',
-	    turnStartedAt: isFinished ? null : Date.now(),
-	    [`lastSeen.${currentUser.uid}`]: Date.now()
-	  });
+          const isFinished = nextMoves >= roomMaxTurns * 2 || nextTurn > roomMaxTurns;
+          tx.update(roomRef, {
+            currentPlayer: owner === 1 ? 2 : 1,
+            movesCount: nextMoves,
+            turn: isFinished ? roomMaxTurns : nextTurn,
+            status: isFinished ? 'finished' : 'playing',
+            turnStartedAt: isFinished ? null : Date.now(),
+            [`lastSeen.${currentUser.uid}`]: Date.now()
+          });
         });
         lastOnlineTimeoutKey = timeoutKey;
       } catch (e) {
@@ -2124,9 +2189,9 @@
 
       gameState.movesCount = nextMoves;
       if (nextMoves >= maxTurns * 2 || nextTurn > maxTurns) {
-  	gameState.status = 'finished';
-  	gameState.turnNumber = maxTurns;
-  	stopTurnTimer();
+        gameState.status = 'finished';
+        gameState.turnNumber = maxTurns;
+        stopTurnTimer();
       } else {
         gameState.turnNumber = nextTurn;
       }
@@ -2248,7 +2313,6 @@
                 const gained = detectNewTerritories(cpuRole, nextLines, gameState.territories);
                 const gainedArea = gained.reduce((sum, t) => sum + t.area, 0);
 
-                // 中心付近を通る直線や既存自線との交差をわずかに評価（同点時のばらつき用）
                 const distOrigin = Math.abs(built.C) / (Math.hypot(built.A, built.B) || 1);
                 const score = gainedArea * 1000 - distOrigin * 0.5 + Math.random() * 0.05;
                 candidates.push({
@@ -2275,7 +2339,6 @@
         return candidates[0];
       }
 
-      // lv2: 上位候補からランダム選択
       const topPool = candidates.slice(0, Math.min(3, candidates.length));
       return topPool[Math.floor(Math.random() * topPool.length)];
     }
@@ -2293,7 +2356,6 @@
 
         const move = chooseCpuMove();
         if (!move) {
-          // ★ 置換（従来の自前パス処理を削除）
           passTurnAndAdvance(cpuRole, 'あなたのターンです');
           playTurnChime();
           return;
@@ -2448,6 +2510,7 @@
 
       gameState.status = data.status || 'waiting';
       maxTurns = clampMaxTurns(data.maxTurns);
+      boardBound = clampBoardBound(data.boardBound);
       gameState.firstPlayer = (data.firstPlayer === 1 || data.firstPlayer === 2) ? data.firstPlayer : 1;
       gameState.currentPlayer = data.currentPlayer ?? gameState.firstPlayer;
       gameState.lines = Array.isArray(data.lines) ? data.lines : [];
@@ -2509,7 +2572,6 @@
 
     window.addEventListener('pagehide', () => {
       if (mode === 'online' && roomCode && !forceResultScreen && gameState.status !== 'finished') {
-        // 画面切り替えや一時通信断では削除せず、heartbeat停止で復帰猶予に任せる
         sendHeartbeat(roomCode);
       }
     });
@@ -2602,7 +2664,7 @@
       }
     }
 
-    async function createOnlineRoom(selectedLimitSec = 0, selectedTurns = DEFAULT_MAX_TURNS) {
+    async function createOnlineRoom(selectedLimitSec = 0, selectedTurns = DEFAULT_MAX_TURNS, selectedBoardBound = DEFAULT_BOARD_BOUND) {
       const statusEl = document.getElementById('lobby-status');
       resetOfflineTurnTimerState();
       resetOnlineTurnTimerState();
@@ -2618,7 +2680,9 @@
       const firstPlayer = pickRandomFirstPlayer();
       const limitSec = Number(selectedLimitSec || 0);
       const roomMaxTurns = clampMaxTurns(selectedTurns);
+      const roomBoardBound = clampBoardBound(selectedBoardBound);
       maxTurns = roomMaxTurns;
+      boardBound = roomBoardBound;
       lastAnnouncedTurnKey = '';
       forceResultScreen = false;
       pendingCleanupRoomCode = '';
@@ -2653,7 +2717,8 @@
         handCounts: { 1: hand1.length, 2: 0 },
         lastSeen: { [currentUser.uid]: Date.now() },
         leftBy: null,
-	maxTurns: roomMaxTurns,
+        maxTurns: roomMaxTurns,
+        boardBound: roomBoardBound,
       });
 
       await startOnlineHandSync(code, 1, hand1);
@@ -2876,7 +2941,8 @@
             throw new Error('SELF_CANCELLED');
           }
 
-    	  maxTurns = DEFAULT_MAX_TURNS;
+          maxTurns = DEFAULT_MAX_TURNS;
+          boardBound = DEFAULT_BOARD_BOUND;
 
           const roomRef = doc(db, 'rooms', code);
           tx.set(roomRef, {
@@ -2894,6 +2960,7 @@
             lastSeen: { [myUid]: now, [oppUid]: now },
             leftBy: null,
             maxTurns: DEFAULT_MAX_TURNS,
+            boardBound: DEFAULT_BOARD_BOUND,
           });
 
           tx.update(oppQueueRef, { status: 'matched', roomCode: code, updatedAt: now, matchedAt: now });
@@ -2992,7 +3059,7 @@
           const nextPlayer = owner === 1 ? 2 : 1;
           const nextTurn = isSecondMoverOfRound ? currentTurn + 1 : currentTurn;
           const roomMaxTurns = clampMaxTurns(roomData.maxTurns ?? maxTurns);
-	  const isFinished = nextMoves >= roomMaxTurns * 2 || nextTurn > roomMaxTurns;
+          const isFinished = nextMoves >= roomMaxTurns * 2 || nextTurn > roomMaxTurns;
 
           const nextHandCounts = {
             1: roomData.handCounts?.[1] ?? 6,
@@ -3062,7 +3129,6 @@
       resetUiAndSelection();
     }
 
-
     async function finishGameByOpponentLeft() {
       const targetCode = roomCode || activeRoomCodeForSync || pendingCleanupRoomCode;
       pendingCleanupRoomCode = targetCode;
@@ -3123,6 +3189,8 @@
 
       document.getElementById('exit-confirm-modal')?.classList.add('hidden');
       document.getElementById('time-limit-modal')?.classList.add('hidden');
+      document.getElementById('board-size-confirm-modal')?.classList.add('hidden');
+      document.getElementById('board-size-modal')?.classList.add('hidden');
       document.getElementById('result-subtitle')?.classList.add('hidden');
       document.getElementById('gameover-overlay')?.classList.add('hidden');
       document.getElementById('waiting-overlay')?.classList.add('hidden');
@@ -3138,7 +3206,6 @@
         elLobby.style.display = '';
       }
 
-      // ★ renderAll() の直前でゲーム状態とUI選択状態をリセット
       gameState = initNewGameState();
       gameState.status = 'waiting';
       resetUiAndSelection();
@@ -3148,6 +3215,7 @@
       } catch (_) {}
 
       maxTurns = DEFAULT_MAX_TURNS;
+      boardBound = DEFAULT_BOARD_BOUND;
 
       return targetCode;
     }
@@ -3192,8 +3260,8 @@
     document.getElementById('btn-open-lines-modal')?.addEventListener('click', openLinesModal);
     document.getElementById('btn-close-lines-modal')?.addEventListener('click', closeLinesModal);
     document.getElementById('lines-modal')?.addEventListener('click', (e) => {
-       if (e.target === e.currentTarget) closeLinesModal();
-    });	
+      if (e.target === e.currentTarget) closeLinesModal();
+    });
 
     document.getElementById('btn-exit-match').addEventListener('click', openExitConfirmModal);
     document.getElementById('btn-cancel-exit').addEventListener('click', closeExitConfirmModal);
@@ -3216,11 +3284,20 @@
           closeRulesModal();
           return;
         }
+        if (!document.getElementById('board-size-modal')?.classList.contains('hidden')) {
+          document.getElementById('board-size-modal')?.classList.add('hidden');
+          document.getElementById('board-size-confirm-modal')?.classList.remove('hidden');
+          return;
+        }
+        if (!document.getElementById('board-size-confirm-modal')?.classList.contains('hidden')) {
+          pendingMatchMode = null;
+          document.getElementById('board-size-confirm-modal')?.classList.add('hidden');
+          return;
+        }
         if (!document.getElementById('time-limit-modal')?.classList.contains('hidden')) {
           closeTimeLimitModal();
           return;
         }
-
       }
     });
 
@@ -3285,7 +3362,6 @@
         } else {
           applyTurnResult(owner, newLine, usedIndices);
         }
-
       } finally {
         isSubmitting = false;
         btnSubmit.textContent = originalText;
@@ -3361,7 +3437,7 @@
       });
     }
 
-    function startOfflineMatch(targetMode, selectedLimitSec, selectedTurns = DEFAULT_MAX_TURNS) {
+    function startOfflineMatch(targetMode, selectedLimitSec, selectedTurns = DEFAULT_MAX_TURNS, selectedBoardBound = DEFAULT_BOARD_BOUND) {
       clearCpuTimer();
       stopTurnTimer();
       resetOnlineTurnTimerState();
@@ -3373,6 +3449,7 @@
       myRole = 1;
       cpuRole = 2;
       maxTurns = clampMaxTurns(selectedTurns);
+      boardBound = clampBoardBound(selectedBoardBound);
       turnTimeLimitSec = selectedLimitSec;
       remainingTurnSec = selectedLimitSec;
       lastTimerTurnKey = '';
@@ -3432,24 +3509,52 @@
     });
 
     document.querySelectorAll('.time-limit-option').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const sec = Number(btn.dataset.timeLimit || 0);
-        const turns = clampMaxTurns(selectedCustomMaxTurns);
-        const targetMode = pendingMatchMode || 'local';
-        pendingMatchMode = null;
+      btn.addEventListener('click', () => {
+        pendingMatchTimeLimitSec = Number(btn.dataset.timeLimit || 0);
+        pendingMatchTurns = clampMaxTurns(selectedCustomMaxTurns);
+        if (!pendingMatchMode) pendingMatchMode = 'local';
         document.getElementById('time-limit-modal')?.classList.add('hidden');
+        document.getElementById('board-size-confirm-modal')?.classList.remove('hidden');
+      });
+    });
 
-        if (targetMode === 'online_room') {
-          mode = 'online';
-          const ok = await createOnlineRoom(sec, turns);
-          if (!ok) {
-            clearOnlineSession();
-            resetOnlineTurnTimerState();
-            mode = 'local';
-          }
-          return;
+    async function proceedWithMatchStart(selectedBoardBound) {
+      const targetMode = pendingMatchMode || 'local';
+      const sec = pendingMatchTimeLimitSec;
+      const turns = clampMaxTurns(pendingMatchTurns);
+      const bound = clampBoardBound(selectedBoardBound);
+
+      pendingMatchMode = null;
+      document.getElementById('board-size-confirm-modal')?.classList.add('hidden');
+      document.getElementById('board-size-modal')?.classList.add('hidden');
+
+      if (targetMode === 'online_room') {
+        mode = 'online';
+        const ok = await createOnlineRoom(sec, turns, bound);
+        if (!ok) {
+          clearOnlineSession();
+          resetOnlineTurnTimerState();
+          mode = 'local';
         }
-        startOfflineMatch(targetMode, sec, turns);
+        return;
+      }
+      startOfflineMatch(targetMode, sec, turns, bound);
+    }
+
+    document.getElementById('btn-board-size-default')?.addEventListener('click', () => {
+      proceedWithMatchStart(DEFAULT_BOARD_BOUND);
+    });
+    document.getElementById('btn-board-size-yes')?.addEventListener('click', () => {
+      document.getElementById('board-size-confirm-modal')?.classList.add('hidden');
+      document.getElementById('board-size-modal')?.classList.remove('hidden');
+    });
+    document.getElementById('btn-cancel-board-size')?.addEventListener('click', () => {
+      document.getElementById('board-size-modal')?.classList.add('hidden');
+      document.getElementById('board-size-confirm-modal')?.classList.remove('hidden');
+    });
+    document.querySelectorAll('.board-size-option').forEach(btn => {
+      btn.addEventListener('click', () => {
+        proceedWithMatchStart(btn.dataset.boardBound);
       });
     });
 
