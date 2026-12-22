@@ -3057,8 +3057,10 @@
       markRoomAsLeft(codeToMark);
       detachOnlineListenersOnly();
       roomCode = '';
-      selIdxA = null;
-      selIdxB = null;
+      mode = 'local';
+      myRole = 1;
+      resetUiAndSelection();
+    }
     }
 
     async function finishGameByOpponentLeft() {
@@ -3114,12 +3116,11 @@
       remainingTurnSec = 0;
       lastTimerTurnKey = '';
       pendingMatchMode = null;
+
       try {
         leaveOnlineRoom();
       } catch (_) {}
 
-      mode = 'local';
-      myRole = 1;
       gameState = initNewGameState();
       gameState.status = 'waiting';
       resetUiAndSelection();
@@ -3131,6 +3132,7 @@
       document.getElementById('waiting-overlay')?.classList.add('hidden');
       document.getElementById('opponent-left-overlay')?.classList.add('hidden');
       document.getElementById('disconnect-banner')?.classList.add('hidden');
+      document.getElementById('lines-modal')?.classList.add('hidden');
 
       const lobbyStatus = document.getElementById('lobby-status');
       if (lobbyStatus) lobbyStatus.textContent = '';
@@ -3143,8 +3145,6 @@
       try {
         renderAll();
       } catch (_) {}
-
-      document.getElementById('lines-modal')?.classList.add('hidden');
 
       maxTurns = DEFAULT_MAX_TURNS;
 
