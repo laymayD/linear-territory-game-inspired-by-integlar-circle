@@ -1102,6 +1102,7 @@
       const BOUND_EPS = 1e-5;
       const DIST_EPS = 1e-4;
 
+      // 盤面外枠を「自線の辺」と誤認させないため、十分に大きな初期セルを使う
       const M = 1000;
       let cells = [[
         { x: -M, y: -M }, { x: M, y: -M }, { x: M, y: M }, { x: -M, y: M }
@@ -1120,9 +1121,11 @@
 
       const newTerritories = [];
       for (const cell of cells) {
+        // 1. 初期セル境界（±1000）に触れる＝自線だけで閉じていない領域は除外
         const touchesBound = cell.some(p => Math.abs(p.x) > M - 1 || Math.abs(p.y) > M - 1);
         if (touchesBound) continue;
 
+        // 2. 相手の線が内部を貫通している場合は除外
         let blockedByOpp = false;
         for (const ol of oppLines) {
           const norm = Math.hypot(ol.A, ol.B) || 1;
@@ -1140,6 +1143,8 @@
         }
         if (blockedByOpp) continue;
 
+        // 3. 全頂点が [-10, 10] × [-10, 10]（±1e-5 許容）内かチェック
+        //    ※自線の辺が x=±10 や y=±10 上に一致していてもここは通過する
         const insideViewBounds = cell.every(
           p => Math.abs(p.x) <= 10 + BOUND_EPS && Math.abs(p.y) <= 10 + BOUND_EPS
         );
@@ -1149,17 +1154,14 @@
         if (area <= 1e-5) continue;
         const c = polygonCentroid(cell);
 
-        // 既存陣地（分割前・獲得済み含む）と面積が重なるセルを除外して二重計上を防止
+        // 4. 既存陣地との重複除外（二重計上防止）
         const overlapsExisting = existingTerritories.some(t => {
           if (t.owner !== owner || !Array.isArray(t.poly) || t.poly.length < 3) return false;
-          // 高速な同一・近傍チェック
           if (Math.abs(t.area - area) < 1e-3 && Math.hypot(t.centroid.x - c.x, t.centroid.y - c.y) < 1e-3) {
             return true;
           }
-          // 凸ポリゴン同士の交差面積を計算
           let inter = cell;
           const n = t.poly.length;
-          // 既存ポリゴンの向き（CCW/CW）を判定
           let signedArea = 0;
           for (let i = 0; i < n; i++) {
             const p1 = t.poly[i];
