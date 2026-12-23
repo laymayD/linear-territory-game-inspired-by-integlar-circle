@@ -349,45 +349,32 @@
           ターン数と1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。
         </p>
 
-        <!-- ターン数設定（6〜10ターン・1ターン刻み） -->
-        <div class="mb-4">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-xs font-bold text-sky-300">ターン数（各プレイヤー）</span>
-            <span id="custom-max-turns-label" class="text-xs font-mono-math font-bold text-white">8 ターン</span>
-          </div>
-          <div class="grid grid-cols-5 gap-1.5">
-            <button type="button" data-max-turns="6" class="max-turns-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg py-2 text-xs font-bold text-white transition">6</button>
-            <button type="button" data-max-turns="7" class="max-turns-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg py-2 text-xs font-bold text-white transition">7</button>
-            <button type="button" data-max-turns="8" class="max-turns-option bg-sky-700 border-sky-400 border rounded-lg py-2 text-xs font-bold text-white transition">8</button>
-            <button type="button" data-max-turns="9" class="max-turns-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg py-2 text-xs font-bold text-white transition">9</button>
-            <button type="button" data-max-turns="10" class="max-turns-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg py-2 text-xs font-bold text-white transition">10</button>
-          </div>
-        </div>
+    <!-- ターン数選択 -->
+    <div class="flex flex-wrap gap-2 mb-4">
+      <button type="button" data-turn-option="6" class="turn-opt-btn px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 font-bold">6ターン</button>
+      <button type="button" data-turn-option="7" class="turn-opt-btn px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 font-bold">7ターン</button>
+      <button type="button" data-turn-option="8" class="turn-opt-btn px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 font-bold">8ターン</button>
+      <button type="button" data-turn-option="9" class="turn-opt-btn px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 font-bold">9ターン</button>
+      <button type="button" data-turn-option="10" class="turn-opt-btn px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 font-bold">10ターン</button>
+    </div>
 
-        <div class="text-xs font-bold text-amber-300 mb-1.5">制限時間（選択して開始）</div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-5">
-          <button type="button" data-time-limit="0"
-            class="time-limit-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-sm font-bold text-white transition text-left">
-            制限時間なし
-          </button>
-          <button type="button" data-time-limit="30"
-            class="time-limit-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-sm font-bold text-white transition text-left">
-            1ターン30秒
-          </button>
-          <button type="button" data-time-limit="60"
-            class="time-limit-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-sm font-bold text-white transition text-left">
-            1ターン60秒
-          </button>
-          <button type="button" data-time-limit="120"
-            class="time-limit-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-sm font-bold text-white transition text-left">
-            1ターン120秒
-          </button>
-        </div>
+    <!-- 1ターンあたりの制限時間選択 -->
+    <div class="flex flex-wrap gap-2 mb-5">
+      <button type="button" data-time-option="0" class="time-opt-btn px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 font-bold">制限時間なし</button>
+      <button type="button" data-time-option="30" class="time-opt-btn px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 font-bold">30秒</button>
+      <button type="button" data-time-option="60" class="time-opt-btn px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 font-bold">60秒</button>
+      <button type="button" data-time-option="120" class="time-opt-btn px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 font-bold">120秒</button>
+    </div>
 
-        <button id="btn-cancel-time-limit" type="button"
-          class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl border border-slate-500 transition">
-          キャンセル
-        </button>
+    <!-- 確定して次へ -->
+    <div class="flex justify-end gap-2">
+      <button type="button" id="btn-cancel-turn-time" class="px-4 py-2.5 rounded-lg border border-slate-600 bg-slate-800 text-slate-300 font-bold hover:bg-slate-700 transition">
+        キャンセル
+      </button>
+      <button type="button" id="btn-confirm-turn-time" class="px-5 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold transition shadow">
+        確定して盤面サイズのカスタムへ
+      </button>
+    </div>
       </div>
     </div>
 
@@ -674,13 +661,29 @@
                 確定
               </button>
               <!-- 先攻1ターン目のみ表示：開始象限選択（独立行） -->
-              <div id="opening-quadrant-panel" class="hidden w-full flex-wrap items-center justify-between gap-2.5 bg-sky-950/60 border border-sky-500/50 rounded-xl px-3.5 py-3">
+              <div id="opening-quadrant-panel" class="hidden w-full flex-col gap-2.5 bg-sky-950/60 border border-sky-500/50 rounded-xl px-3.5 py-3">
                 <span class="text-xs sm:text-sm font-bold text-sky-200">先攻1ターン目：描画する象限（軸境界含む）</span>
-                <div class="flex items-center gap-1.5">
-                  <button type="button" data-quadrant="1" class="quadrant-btn text-xs sm:text-sm font-bold px-3.5 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700 transition">第1</button>
-                  <button type="button" data-quadrant="2" class="quadrant-btn text-xs sm:text-sm font-bold px-3.5 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700 transition">第2</button>
-                  <button type="button" data-quadrant="3" class="quadrant-btn text-xs sm:text-sm font-bold px-3.5 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700 transition">第3</button>
-                  <button type="button" data-quadrant="4" class="quadrant-btn text-xs sm:text-sm font-bold px-3.5 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700 transition">第4</button>
+                <div class="relative w-full py-4 px-6">
+                  <!-- y軸（縦線・上端矢印・その先の y） -->
+                  <div aria-hidden="true" class="pointer-events-none absolute top-4 bottom-0 left-1/2 -translate-x-1/2 w-0.5 bg-slate-400/70"></div>
+                  <span aria-hidden="true" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 text-[9px] leading-none text-slate-200">▲</span>
+                  <span aria-hidden="true" class="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 text-[11px] font-mono-math font-bold text-slate-100">y</span>
+
+                  <!-- x軸（横線・右端矢印・その先の x） -->
+                  <div aria-hidden="true" class="pointer-events-none absolute left-6 right-6 top-1/2 -translate-y-1/2 h-0.5 bg-slate-400/70"></div>
+                  <span aria-hidden="true" class="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 text-[9px] leading-none text-slate-200">▶</span>
+                  <span aria-hidden="true" class="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 text-[11px] font-mono-math font-bold text-slate-100">x</span>
+
+                  <!-- 原点ラベル -->
+                  <span aria-hidden="true" class="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-5 h-5 rounded-full bg-slate-950 border border-slate-400 text-[10px] font-mono-math font-bold text-slate-200 flex items-center justify-center">O</span>
+
+                  <!-- 2x2 象限ボタン -->
+                  <div class="relative z-[5] grid grid-cols-2 gap-x-7 gap-y-4">
+                    <button type="button" data-quadrant="2" class="quadrant-btn text-xs sm:text-sm font-bold px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700 transition whitespace-nowrap">第2象限（左上）</button>
+                    <button type="button" data-quadrant="1" class="quadrant-btn text-xs sm:text-sm font-bold px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700 transition whitespace-nowrap">第1象限（右上）</button>
+                    <button type="button" data-quadrant="3" class="quadrant-btn text-xs sm:text-sm font-bold px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700 transition whitespace-nowrap">第3象限（左下）</button>
+                    <button type="button" data-quadrant="4" class="quadrant-btn text-xs sm:text-sm font-bold px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700 transition whitespace-nowrap">第4象限（右下）</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -734,7 +737,7 @@
     const DISCONNECT_AFTER_MS = 30000;
     const PRESENCE_CHECK_INTERVAL_MS = 1000;
     const MATCH_STALE_MS = 120000;
-    const CANVAS_PAD = 16;
+    const CANVAS_PAD = 48;
     const leftRoomCodes = new Set();
 
     let db = null;
@@ -1650,10 +1653,58 @@
 
       const ox = worldToScreen(0, 0, size).sx;
       const oy = worldToScreen(0, 0, size).sy;
+      const arrowLen = 9;
+      const arrowHalfW = 5;
+      const xAxisTip = pad + plot + 16;
+      const yAxisTip = pad - 16;
+
       targetCtx.strokeStyle = '#334155';
       targetCtx.lineWidth = 1.8;
-      targetCtx.beginPath(); targetCtx.moveTo(pad, oy); targetCtx.lineTo(pad + plot, oy); targetCtx.stroke();
-      targetCtx.beginPath(); targetCtx.moveTo(ox, pad); targetCtx.lineTo(ox, pad + plot); targetCtx.stroke();
+      targetCtx.beginPath(); targetCtx.moveTo(pad, oy); targetCtx.lineTo(xAxisTip, oy); targetCtx.stroke();
+      targetCtx.beginPath(); targetCtx.moveTo(ox, pad + plot); targetCtx.lineTo(ox, yAxisTip); targetCtx.stroke();
+
+      // x軸先端の矢印（右向き）
+      targetCtx.fillStyle = '#334155';
+      targetCtx.beginPath();
+      targetCtx.moveTo(xAxisTip + 2, oy);
+      targetCtx.lineTo(xAxisTip + 2 - arrowLen, oy - arrowHalfW);
+      targetCtx.lineTo(xAxisTip + 2 - arrowLen, oy + arrowHalfW);
+      targetCtx.closePath();
+      targetCtx.fill();
+
+      // y軸先端の矢印（上向き）
+      targetCtx.beginPath();
+      targetCtx.moveTo(ox, yAxisTip - 2);
+      targetCtx.lineTo(ox - arrowHalfW, yAxisTip - 2 + arrowLen);
+      targetCtx.lineTo(ox + arrowHalfW, yAxisTip - 2 + arrowLen);
+      targetCtx.closePath();
+      targetCtx.fill();
+
+      // 軸ラベル（さらに大きめ・外側配置）
+      targetCtx.fillStyle = '#0f172a';
+      targetCtx.font = '800 22px Inter, sans-serif';
+      targetCtx.textAlign = 'left';
+      targetCtx.textBaseline = 'middle';
+      targetCtx.fillText('x', xAxisTip + 10, oy);
+
+      targetCtx.textAlign = 'center';
+      targetCtx.textBaseline = 'bottom';
+      targetCtx.fillText('y', ox, yAxisTip - 8);
+
+      // 原点ラベル（O）
+      const originLabelX = ox - 11;
+      const originLabelY = oy + 11;
+      targetCtx.save();
+      targetCtx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      targetCtx.beginPath();
+      targetCtx.arc(originLabelX, originLabelY, 8.5, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.fillStyle = '#0f172a';
+      targetCtx.font = '700 12px Inter, sans-serif';
+      targetCtx.textAlign = 'center';
+      targetCtx.textBaseline = 'middle';
+      targetCtx.fillText('O', originLabelX, originLabelY + 0.5);
+      targetCtx.restore();
 
       targetCtx.fillStyle = '#475569';
       targetCtx.font = 'bold 10px Inter, sans-serif';
@@ -3365,10 +3416,18 @@
     async function returnToLobbyFromResult() {
       const targetCode = forceReturnToLobbySync();
       if (db && currentUser) {
-        deleteDoc(doc(db, 'matchmaking', currentUser.uid)).catch(() => {});
+        deleteDoc(doc(db, 'matchmaking', currentUser.uid)).catch((err) => {
+          console.warn('matchmaking cleanup failed:', err);
+        });
       }
       if (targetCode) {
-        cleanupOnlineRoom(targetCode).catch(() => {});
+        cleanupOnlineRoom(targetCode).catch((err) => {
+          console.warn('online room cleanup failed:', err);
+          const statusEl = document.getElementById('lobby-status');
+          if (statusEl && !statusEl.textContent) {
+            statusEl.textContent = 'ルーム情報の削除に失敗しましたが、ロビーへ戻りました。';
+          }
+        });
       }
     }
 
@@ -3577,17 +3636,7 @@
       returnToLobbyFromResult();
     });
 
-    function updateMaxTurnsOptionUI() {
-      const label = document.getElementById('custom-max-turns-label');
-      if (label) label.textContent = `${selectedCustomMaxTurns} ターン`;
-      document.querySelectorAll('.max-turns-option').forEach(btn => {
-        const val = Number(btn.dataset.maxTurns || DEFAULT_MAX_TURNS);
-        const isActive = val === selectedCustomMaxTurns;
-        btn.className = isActive
-          ? 'max-turns-option bg-sky-700 border-sky-400 border rounded-lg py-2 text-xs font-bold text-white transition'
-          : 'max-turns-option bg-slate-900 hover:bg-slate-700 border border-slate-600 rounded-lg py-2 text-xs font-bold text-white transition';
-      });
-    }
+    // 旧 updateMaxTurnsOptionUI は削除（後半の syncTurnTimeSelectionUI 委譲版のみ残す）
 
     function startOfflineMatch(targetMode, selectedLimitSec, selectedTurns = DEFAULT_MAX_TURNS, selectedBoardBound = DEFAULT_BOARD_BOUND) {
       clearCpuTimer();
@@ -3625,22 +3674,63 @@
       }
     }
 
-    function openTimeLimitModal(targetMode) {
-      pendingMatchMode = targetMode;
-      selectedCustomMaxTurns = DEFAULT_MAX_TURNS;
-      updateMaxTurnsOptionUI();
-      const desc = document.getElementById('time-limit-desc');
-      if (desc) {
-        if (targetMode === 'cpu') {
-          desc.textContent = 'CPU対戦のターン数と1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
-        } else if (targetMode === 'online_room') {
-          desc.textContent = '作成するルームのターン数と1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
-        } else {
-          desc.textContent = 'ローカル2P対戦のターン数と1ターンあたりの制限時間を選んでください。時間切れでパス＆交代します。';
-        }
-      }
-      document.getElementById('time-limit-modal')?.classList.remove('hidden');
-    }
+    // 確定前の仮選択値（モーダルを開くときに現在の設定値で初期化）
+let pendingMaxTurns = typeof DEFAULT_MAX_TURNS !== 'undefined' ? DEFAULT_MAX_TURNS : 8;
+let pendingTurnSeconds = 0;
+
+function syncTurnTimeSelectionUI() {
+  document.querySelectorAll('[data-turn-option]').forEach(btn => {
+    const active = Number(btn.dataset.turnOption) === clampMaxTurns(pendingMaxTurns);
+    btn.className = active
+      ? 'turn-opt-btn px-3 py-2 rounded-lg border border-sky-400 bg-sky-700 text-white font-bold ring-2 ring-sky-300/60'
+      : 'turn-opt-btn px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 font-bold';
+  });
+
+  document.querySelectorAll('[data-time-option]').forEach(btn => {
+    const active = Number(btn.dataset.timeOption) === Number(pendingTurnSeconds || 0);
+    btn.className = active
+      ? 'time-opt-btn px-3 py-2 rounded-lg border border-amber-400 bg-amber-700 text-white font-bold ring-2 ring-amber-300/60'
+      : 'time-opt-btn px-3 py-2 rounded-lg border border-slate-600 bg-slate-900 text-slate-200 font-bold';
+  });
+}
+
+// ターン数ボタン：選択状態の変更のみ（遷移しない）
+document.querySelectorAll('[data-turn-option]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    pendingMaxTurns = clampMaxTurns(btn.dataset.turnOption);
+    selectedCustomMaxTurns = pendingMaxTurns;
+    pendingMatchTurns = pendingMaxTurns;
+    syncTurnTimeSelectionUI();
+  });
+});
+
+// 制限時間ボタン：選択状態の変更のみ（遷移しない）
+document.querySelectorAll('[data-time-option]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    pendingTurnSeconds = Number(btn.dataset.timeOption || 0);
+    pendingMatchTimeLimitSec = pendingTurnSeconds;
+    syncTurnTimeSelectionUI();
+  });
+});
+
+// モーダルを開くときの初期化（既存の open 処理内から呼ぶ）
+function openTimeLimitModal(targetMode) {
+  pendingMatchMode = targetMode;
+  pendingMaxTurns = DEFAULT_MAX_TURNS;
+  pendingTurnSeconds = 0;
+  selectedCustomMaxTurns = pendingMaxTurns;
+  pendingMatchTurns = pendingMaxTurns;
+  pendingMatchTimeLimitSec = pendingTurnSeconds;
+  syncTurnTimeSelectionUI();
+  document.getElementById('time-limit-modal')?.classList.remove('hidden');
+}
+
+function openTurnTimeModal(currentTurns = 8, currentSeconds = 0) {
+  pendingMaxTurns = currentTurns;
+  pendingTurnSeconds = currentSeconds;
+  syncTurnTimeSelectionUI();
+  document.getElementById('time-limit-modal')?.classList.remove('hidden');
+}
 
     function closeTimeLimitModal() {
       pendingMatchMode = null;
@@ -3649,26 +3739,25 @@
 
     document.getElementById('btn-cpu-mode').addEventListener('click', () => openTimeLimitModal('cpu'));
     document.getElementById('btn-local-mode').addEventListener('click', () => openTimeLimitModal('local'));
-    document.getElementById('btn-cancel-time-limit')?.addEventListener('click', closeTimeLimitModal);
+    document.getElementById('btn-cancel-turn-time')?.addEventListener('click', closeTimeLimitModal);
+    document.getElementById('btn-confirm-turn-time')?.addEventListener('click', () => {
+      selectedCustomMaxTurns = clampMaxTurns(pendingMaxTurns);
+      pendingMatchTurns = selectedCustomMaxTurns;
+      pendingMatchTimeLimitSec = Number(pendingTurnSeconds || 0);
+      if (!pendingMatchMode) pendingMatchMode = 'local';
+      document.getElementById('time-limit-modal')?.classList.add('hidden');
+      document.getElementById('board-size-confirm-modal')?.classList.remove('hidden');
+    });
     document.getElementById('time-limit-modal')?.addEventListener('click', (e) => {
       if (e.target === e.currentTarget) closeTimeLimitModal();
     });
-    document.querySelectorAll('.max-turns-option').forEach(btn => {
-      btn.addEventListener('click', () => {
-        selectedCustomMaxTurns = clampMaxTurns(btn.dataset.maxTurns);
-        updateMaxTurnsOptionUI();
-      });
-    });
+    function updateMaxTurnsOptionUI() {
+      syncTurnTimeSelectionUI();
+    }
 
-    document.querySelectorAll('.time-limit-option').forEach(btn => {
-      btn.addEventListener('click', () => {
-        pendingMatchTimeLimitSec = Number(btn.dataset.timeLimit || 0);
-        pendingMatchTurns = clampMaxTurns(selectedCustomMaxTurns);
-        if (!pendingMatchMode) pendingMatchMode = 'local';
-        document.getElementById('time-limit-modal')?.classList.add('hidden');
-        document.getElementById('board-size-confirm-modal')?.classList.remove('hidden');
-      });
-    });
+    function updateTimeLimitOptionUI() {
+      syncTurnTimeSelectionUI();
+    }
 
     async function proceedWithMatchStart(selectedBoardBound) {
       const targetMode = pendingMatchMode || 'local';
