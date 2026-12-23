@@ -6,9 +6,6 @@
   <title>一次関数陣取りゲーム</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-  <style>
   <style>
     *, *::before, *::after {
       box-sizing: border-box;
@@ -230,6 +227,7 @@
               <li><strong class="text-white">1ターン1本のみ</strong>：例として <span class="font-mono-math text-slate-100">y = 2x - 1</span> と <span class="font-mono-math text-slate-100">y = -2x + 1</span> を同時に描くことはできず、どちらか一方のみを選択します。</li>
               <li><strong class="text-white">重複禁止</strong>：自分・相手を問わず、すでに描画済みの直線と同じグラフは描けません。<strong class="text-white">関数の表示が異なっていても、幾何的に同一なグラフの場合は描画できません。</strong></li>
               <li><strong class="text-white">ゼロ除算の注意</strong>：<span class="font-mono-math text-slate-100">a = 0</span> のときは <span class="inline-flex items-center align-middle text-slate-100"><span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span></span> を含む形（<span class="inline-flex items-center align-middle text-slate-100">y = ±<span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span>x ± b</span>、<span class="inline-flex items-center align-middle text-slate-100">x = ±<span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span>y ± b</span>）は選べません。</li>
+	      <li><strong class="text-white">先攻1ターン目の象限制限</strong>：先攻の1ターン目のみ、第1象限（<span class="font-mono-math">x&gt;0, y&gt;0</span>）・第2象限（<span class="font-mono-math">x&lt;0, y&gt;0</span>）・第3象限（<span class="font-mono-math">x&lt;0, y&lt;0</span>）・第4象限（<span class="font-mono-math">x&gt;0, y&lt;0</span>）のいずれか1つを選び、その象限および境界（<span class="font-mono-math">x</span>軸・<span class="font-mono-math">y</span>軸）にのみグラフを描画できます。</li>
             </ul>
           </section>
 
@@ -669,6 +667,16 @@
               <button id="btn-submit-line" disabled class="bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-bold px-3.5 py-2 rounded-lg transition shadow whitespace-nowrap">
                 確定
               </button>
+              <!-- 先攻1ターン目のみ表示：開始象限選択（独立行） -->
+              <div id="opening-quadrant-panel" class="hidden w-full flex-wrap items-center justify-between gap-1.5 bg-sky-950/60 border border-sky-500/50 rounded-lg px-2.5 py-1.5">
+                <span class="text-[11px] font-bold text-sky-200">先攻1ターン目：描画する象限（軸境界含む）</span>
+                <div class="flex items-center gap-1">
+                  <button type="button" data-quadrant="1" class="quadrant-btn text-[11px] font-bold px-2 py-0.5 rounded border border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700">第1</button>
+                  <button type="button" data-quadrant="2" class="quadrant-btn text-[11px] font-bold px-2 py-0.5 rounded border border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700">第2</button>
+                  <button type="button" data-quadrant="3" class="quadrant-btn text-[11px] font-bold px-2 py-0.5 rounded border border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700">第3</button>
+                  <button type="button" data-quadrant="4" class="quadrant-btn text-[11px] font-bold px-2 py-0.5 rounded border border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700">第4</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1290,6 +1298,78 @@
     let selSignA = '+';
     let selSignB = '+';
 
+    let selOpeningQuadrant = 1; // 1 | 2 | 3 | 4
+
+    function isFirstPlayerOpeningTurn(state = gameState) {
+      const firstPlayer = (state.firstPlayer === 1 || state.firstPlayer === 2) ? state.firstPlayer : 1;
+      const movesCount = Number(state.movesCount ?? (state.lines?.length || 0));
+      return state.status === 'playing'
+        && (state.turnNumber ?? state.turn ?? 1) === 1
+        && state.currentPlayer === firstPlayer
+        && movesCount === 0;
+    }
+
+    function getLineSegmentInBounds(line) {
+      const pts = [];
+      const b = boardBound;
+      if (Math.abs(line.B) > EPS) {
+        for (const x of [-b, b]) {
+          const y = -(line.A * x + line.C) / line.B;
+          if (y >= -b - EPS && y <= b + EPS) pts.push({ x, y: Math.max(-b, Math.min(b, y)) });
+        }
+      }
+      if (Math.abs(line.A) > EPS) {
+        for (const y of [-b, b]) {
+          const x = -(line.B * y + line.C) / line.A;
+          if (x >= -b - EPS && x <= b + EPS) pts.push({ x: Math.max(-b, Math.min(b, x)), y });
+        }
+      }
+      if (pts.length < 2) return null;
+      let p1 = pts[0], p2 = pts[1], maxD = -1;
+      for (let i = 0; i < pts.length; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+          const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+          if (d > maxD) { maxD = d; p1 = pts[i]; p2 = pts[j]; }
+        }
+      }
+      return maxD > EPS ? [p1, p2] : null;
+    }
+
+    function validateOpeningQuadrantLine(line, quadrant) {
+      const q = Number(quadrant);
+      if (![1, 2, 3, 4].includes(q)) {
+        return { ok: false, reason: '先攻1ターン目は第1〜第4象限を選択してください' };
+      }
+      const seg = getLineSegmentInBounds(line);
+      if (!seg) return { ok: false, reason: '盤面内に描画できる直線ではありません' };
+
+      const [p1, p2] = seg;
+      const steps = 200;
+      let hitsTargetQuadrant = false;
+
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const x = p1.x + (p2.x - p1.x) * t;
+        const y = p1.y + (p2.y - p1.y) * t;
+
+        const inAllowed =
+          q === 1 ? (x >= -EPS && y >= -EPS) :
+          q === 2 ? (x <= EPS && y >= -EPS) :
+          q === 3 ? (x <= EPS && y <= EPS) :
+                    (x >= -EPS && y <= EPS);
+
+        if (inAllowed) {
+          hitsTargetQuadrant = true;
+          break;
+        }
+      }
+
+      if (!hitsTargetQuadrant) {
+        return { ok: false, reason: `第${q}象限（軸境界含む）を通る直線を選んでください` };
+      }
+      return { ok: true };
+    }
+
     function initNewGameState() {
       const deck = createShuffledDeck();
       const hand1 = deck.splice(0, 6);
@@ -1398,8 +1478,20 @@
 
       targetCtx.save();
       targetCtx.beginPath();
-      targetCtx.rect(pad, pad, plot, plot);
+      const q = Number(line.quadrant);
+      if ([1, 2, 3, 4].includes(q)) {
+        const origin = worldToScreen(0, 0, size);
+        const clipX = (q === 1 || q === 4) ? origin.sx : pad;
+        const clipY = (q === 1 || q === 2) ? pad : origin.sy;
+        const clipW = (q === 1 || q === 4) ? (pad + plot - origin.sx) : (origin.sx - pad);
+        const clipH = (q === 1 || q === 2) ? (origin.sy - pad) : (pad + plot - origin.sy);
+        // 軸上の線（x軸・y軸）も欠けずに見えるよう 2px 余裕を持たせる
+        targetCtx.rect(clipX - 2, clipY - 2, clipW + 4, clipH + 4);
+      } else {
+        targetCtx.rect(pad, pad, plot, plot);
+      }
       targetCtx.clip();
+
       targetCtx.beginPath();
       if (dashed) targetCtx.setLineDash([7, 5]);
       targetCtx.moveTo(s1.sx, s1.sy);
@@ -1591,7 +1683,10 @@
         if (preview && !preview.error) {
           const owner = getActiveViewer();
           const previewColor = owner === 1 ? 'rgba(220, 38, 38, 0.75)' : 'rgba(37, 99, 235, 0.75)';
-          drawSingleLineOnCanvas(preview, size, previewColor, 2.5, true, targetCtx);
+          const previewLine = isFirstPlayerOpeningTurn()
+            ? { ...preview, quadrant: selOpeningQuadrant }
+            : preview;
+          drawSingleLineOnCanvas(previewLine, size, previewColor, 2.5, true, targetCtx);
         }
       }
     }
@@ -1883,7 +1978,8 @@
                 updatedAt: now
               },
               [`lastSeen.${myUid}`]: now,
-              leftBy: null
+              leftBy: null,
+	      openingQuadrant: null
             });
           } else {
             tx.update(roomRef, {
@@ -1918,6 +2014,22 @@
         rematchBusy = false;
         updateRematchUI(lastRoomDataForPresence);
       }
+    }
+
+    function updateQuadrantUI() {
+      const panel = document.getElementById('opening-quadrant-panel');
+      if (!panel) return;
+      const show = isFirstPlayerOpeningTurn() && (mode !== 'online' || isMyTurn());
+      panel.classList.toggle('hidden', !show);
+      panel.classList.toggle('flex', show);
+
+      document.querySelectorAll('.quadrant-btn').forEach(btn => {
+        const q = Number(btn.dataset.quadrant);
+        const active = q === selOpeningQuadrant;
+        btn.className = active
+          ? 'quadrant-btn text-[11px] font-bold px-2 py-0.5 rounded border border-sky-300 bg-sky-600 text-white'
+          : 'quadrant-btn text-[11px] font-bold px-2 py-0.5 rounded border border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700';
+      });
     }
 
     function renderHandsAndHud() {
@@ -2016,6 +2128,7 @@
       }
 
       updateEquationPreview();
+      updateQuadrantUI();
       updateTurnTimerBadge();
     }
 
@@ -2311,15 +2424,23 @@
               for (const sB of signs) {
                 const built = buildNormalizedLine(form, aVal, sA, bVal, sB);
                 if (!built || built.error || existingKeys.has(built.key)) continue;
+                if (isFirstPlayerOpeningTurn()) {
+                  const qCheck = validateOpeningQuadrantLine(built, selOpeningQuadrant);
+                  if (!qCheck.ok) continue;
+                }
 
-                const nextLines = [...gameState.lines, { owner: cpuRole, ...built }];
+		const openingQ = isFirstPlayerOpeningTurn() ? selOpeningQuadrant : null;
+                const candidateLine = openingQ
+                  ? { owner: cpuRole, ...built, quadrant: openingQ }
+                  : { owner: cpuRole, ...built };
+                const nextLines = [...gameState.lines, candidateLine];
                 const gained = detectNewTerritories(cpuRole, nextLines, gameState.territories);
                 const gainedArea = gained.reduce((sum, t) => sum + t.area, 0);
 
                 const distOrigin = Math.abs(built.C) / (Math.hypot(built.A, built.B) || 1);
                 const score = gainedArea * 1000 - distOrigin * 0.5 + Math.random() * 0.05;
                 candidates.push({
-                  line: { owner: cpuRole, ...built },
+                  line: candidateLine,
                   usedIndices: [i, j],
                   gainedArea,
                   score
@@ -2516,6 +2637,9 @@
       boardBound = clampBoardBound(data.boardBound);
       gameState.firstPlayer = (data.firstPlayer === 1 || data.firstPlayer === 2) ? data.firstPlayer : 1;
       gameState.currentPlayer = data.currentPlayer ?? gameState.firstPlayer;
+      if ([1, 2, 3, 4].includes(Number(data.openingQuadrant))) { 
+	selOpeningQuadrant = Number(data.openingQuadrant); 
+      }
       gameState.lines = Array.isArray(data.lines) ? data.lines : [];
       gameState.territories = Array.isArray(data.territories) ? data.territories : [];
       gameState.deck = Array.isArray(data.deck) ? data.deck : [];
@@ -2956,6 +3080,7 @@
             turn: 1,
             currentPlayer: firstPlayer,
             movesCount: 0,
+            turnStartedAt: now,
             lines: [],
             territories: [],
             deck,
@@ -3036,13 +3161,19 @@
           const currentLines = Array.isArray(roomData.lines) ? roomData.lines : [];
           if (currentLines.some((l) => l.key === newLine.key)) throw new Error('DUPLICATE_LINE');
 
-          const currentDeck = Array.isArray(roomData.deck) ? [...roomData.deck] : [];
+          const roomFirstPlayer = (roomData.firstPlayer === 1 || roomData.firstPlayer === 2) ? roomData.firstPlayer : 1;
+          const roomMovesCount = Number(roomData.movesCount ?? currentLines.length);
+          const isOpening = roomData.status === 'playing'
+            && (roomData.turn ?? 1) === 1
+            && roomData.currentPlayer === roomFirstPlayer
+            && roomMovesCount === 0;
 
           const handSnap = await tx.get(handRef);
           const serverHand = handSnap.exists() && Array.isArray(handSnap.data().cards)
             ? handSnap.data().cards
             : remainingLocalHand;
 
+          const currentDeck = Array.isArray(roomData.deck) ? [...roomData.deck] : [];
           const nextHand = serverHand.filter((_, idx) => !usedSet.has(idx));
           while (nextHand.length < 6 && currentDeck.length > 0) {
             nextHand.push(currentDeck.shift());
@@ -3081,6 +3212,7 @@
             status: isFinished ? 'finished' : 'playing',
             turnStartedAt: isFinished ? null : now,
             handCounts: nextHandCounts,
+            openingQuadrant: isOpening ? selOpeningQuadrant : (roomData.openingQuadrant ?? null),
             [`lastSeen.${currentUser.uid}`]: now
           });
 
@@ -3154,6 +3286,7 @@
       selForm = 'y_ax';
       selSignA = '+';
       selSignB = '+';
+      selOpeningQuadrant = 1;
       document.querySelectorAll('.form-btn').forEach(b => b.classList.remove('ring-2', 'ring-sky-400', 'bg-slate-700'));
       document.querySelector('.form-btn[data-form="y_ax"]')?.classList.add('ring-2', 'ring-sky-400', 'bg-slate-700');
       const signABtn = document.getElementById('btn-sign-a');
@@ -3322,6 +3455,14 @@
         drawPlane();
       });
     });
+    document.querySelectorAll('.quadrant-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selOpeningQuadrant = Number(btn.dataset.quadrant) || 1;
+        updateQuadrantUI();
+        updateEquationPreview();
+        drawPlane();
+      });
+    });
 
     document.getElementById('btn-sign-a').addEventListener('click', (e) => {
       selSignA = selSignA === '+' ? '-' : '+';
@@ -3351,7 +3492,9 @@
 
       const btnSubmit = document.getElementById('btn-submit-line');
       const owner = getActiveViewer();
-      const newLine = { owner, ...line };
+      const newLine = isFirstPlayerOpeningTurn()
+        ? { owner, ...line, quadrant: selOpeningQuadrant }
+        : { owner, ...line };
       const usedIndices = [selIdxA, selIdxB];
 
       isSubmitting = true;
