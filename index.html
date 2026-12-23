@@ -126,8 +126,9 @@
         <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight mb-2 bg-gradient-to-r from-red-400 via-white to-blue-400 bg-clip-text text-transparent">
           一次関数陣取りゲーム
         </h1>
-        <p class="text-slate-300 text-xs sm:text-sm mb-5">
-          トランプから <span class="text-amber-400 font-bold">a</span> と <span class="text-emerald-400 font-bold">b</span> を選び、自分の直線だけで閉じた領域を作って面積を競おう！（デフォルト各8ターン・カスタム6〜10ターン）
+        <p class="text-slate-300 text-xs sm:text-sm mb-5 leading-relaxed">
+          <span class="block whitespace-nowrap text-[11px] sm:text-sm">トランプから <span class="text-amber-400 font-bold">a</span> と <span class="text-emerald-400 font-bold">b</span> を選び、自分の直線だけで閉じた領域を作って面積を競おう！</span>
+          <span class="block text-[11px] sm:text-xs text-slate-400 mt-1">（デフォルト各8ターン・カスタム6〜10ターン）</span>
         </p>
 
         <div class="grid grid-cols-1 gap-4 text-left">
@@ -227,7 +228,7 @@
               <li><strong class="text-white">1ターン1本のみ</strong>：例として <span class="font-mono-math text-slate-100">y = 2x - 1</span> と <span class="font-mono-math text-slate-100">y = -2x + 1</span> を同時に描くことはできず、どちらか一方のみを選択します。</li>
               <li><strong class="text-white">重複禁止</strong>：自分・相手を問わず、すでに描画済みの直線と同じグラフは描けません。<strong class="text-white">関数の表示が異なっていても、幾何的に同一なグラフの場合は描画できません。</strong></li>
               <li><strong class="text-white">ゼロ除算の注意</strong>：<span class="font-mono-math text-slate-100">a = 0</span> のときは <span class="inline-flex items-center align-middle text-slate-100"><span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span></span> を含む形（<span class="inline-flex items-center align-middle text-slate-100">y = ±<span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span>x ± b</span>、<span class="inline-flex items-center align-middle text-slate-100">x = ±<span class="math-frac"><span class="math-frac-num">1</span><span class="math-frac-den">a</span></span>y ± b</span>）は選べません。</li>
-	      <li><strong class="text-white">先攻1ターン目の象限制限</strong>：先攻の1ターン目のみ、第1象限（<span class="font-mono-math">x&gt;0, y&gt;0</span>）・第2象限（<span class="font-mono-math">x&lt;0, y&gt;0</span>）・第3象限（<span class="font-mono-math">x&lt;0, y&lt;0</span>）・第4象限（<span class="font-mono-math">x&gt;0, y&lt;0</span>）のいずれか1つを選び、その象限および境界（<span class="font-mono-math">x</span>軸・<span class="font-mono-math">y</span>軸）にのみグラフを描画できます。</li>
+	      <li><strong class="text-rose-400">先攻1ターン目の象限制限</strong>：先攻の1ターン目のみ、第1象限（<span class="font-mono-math">x&gt;0, y&gt;0</span>）・第2象限（<span class="font-mono-math">x&lt;0, y&gt;0</span>）・第3象限（<span class="font-mono-math">x&lt;0, y&lt;0</span>）・第4象限（<span class="font-mono-math">x&gt;0, y&lt;0</span>）のいずれか1つを選び、その象限および境界（<span class="font-mono-math">x</span>軸・<span class="font-mono-math">y</span>軸）にのみグラフを描画できます。</li>
             </ul>
           </section>
 
