@@ -542,24 +542,24 @@
             <span id="badge-mode" class="text-xs font-bold px-2.5 py-1 rounded-md bg-slate-800 border border-slate-600 text-slate-300">LOCAL</span>
             <span id="badge-room" class="hidden text-xs font-mono-math font-bold px-2.5 py-1 rounded-md bg-amber-950/80 border border-amber-500/50 text-amber-300">ROOM: ------</span>
           </div>
-          <div class="flex items-center gap-2.5 text-xs text-slate-400 shrink-0 flex-wrap">
+          <div class="w-full sm:w-auto grid grid-cols-2 sm:flex sm:items-center gap-1.5 sm:gap-2.5 text-xs text-slate-400 shrink-0">
             <span class="hidden sm:flex items-center gap-1 whitespace-nowrap"><span class="w-3 h-1 bg-red-500 rounded inline-block"></span>P1</span>
             <span class="hidden sm:flex items-center gap-1 whitespace-nowrap"><span class="w-3 h-1 bg-blue-500 rounded inline-block"></span>P2</span>
             <span id="badge-board-bound" class="hidden xl:inline text-slate-500 whitespace-nowrap">[-10, 10]</span>
             <button id="btn-open-rules" type="button" data-open-rules
-              class="inline-flex items-center justify-center leading-none h-9 text-sm font-bold px-4 rounded-xl border border-sky-500/60 bg-sky-950/70 text-sky-200 hover:bg-sky-900/80 transition whitespace-nowrap shadow-sm">
+              class="w-full sm:w-auto inline-flex items-center justify-center leading-none h-9 text-xs sm:text-sm font-bold px-3 sm:px-4 rounded-xl border border-sky-500/60 bg-sky-950/70 text-sky-200 hover:bg-sky-900/80 transition whitespace-nowrap shadow-sm">
               ルール
             </button>
             <button id="btn-open-lines-modal" type="button"
-              class="inline-flex items-center justify-center leading-none h-9 text-sm font-bold px-4 rounded-xl border border-amber-500/60 bg-amber-950/70 text-amber-200 hover:bg-amber-900/80 transition whitespace-nowrap shadow-sm">
+              class="w-full sm:w-auto inline-flex items-center justify-center leading-none h-9 text-xs sm:text-sm font-bold px-3 sm:px-4 rounded-xl border border-amber-500/60 bg-amber-950/70 text-amber-200 hover:bg-amber-900/80 transition whitespace-nowrap shadow-sm">
               描画済みの関数一覧を表示
             </button>
             <button id="btn-toggle-sound" type="button" aria-pressed="false"
-              class="inline-flex items-center justify-center leading-none h-9 text-sm font-bold px-4 rounded-xl border border-emerald-500/60 bg-emerald-950/70 text-emerald-300 hover:bg-emerald-900/80 transition whitespace-nowrap shadow-sm">
+              class="w-full sm:w-auto inline-flex items-center justify-center leading-none h-9 text-xs sm:text-sm font-bold px-3 sm:px-4 rounded-xl border border-emerald-500/60 bg-emerald-950/70 text-emerald-300 hover:bg-emerald-900/80 transition whitespace-nowrap shadow-sm">
               通知音 ON
             </button>
             <button id="btn-exit-match" type="button"
-              class="inline-flex items-center justify-center leading-none h-9 text-sm font-bold px-4 rounded-xl border border-rose-500/70 bg-rose-950/80 text-rose-200 hover:bg-rose-900/90 transition whitespace-nowrap shadow-sm">
+              class="w-full sm:w-auto inline-flex items-center justify-center leading-none h-9 text-xs sm:text-sm font-bold px-3 sm:px-4 rounded-xl border border-rose-500/70 bg-rose-950/80 text-rose-200 hover:bg-rose-900/90 transition whitespace-nowrap shadow-sm">
               終了
             </button>
           </div>
@@ -837,10 +837,10 @@
       btn.setAttribute('aria-pressed', String(!soundEnabled));
       if (soundEnabled) {
         btn.textContent = '通知音 ON';
-        btn.className = 'inline-flex items-center justify-center leading-none h-9 text-sm font-bold px-4 rounded-xl border border-emerald-500/60 bg-emerald-950/70 text-emerald-300 hover:bg-emerald-900/80 transition whitespace-nowrap shrink-0 shadow-sm';
+        btn.className = 'w-full sm:w-auto inline-flex items-center justify-center leading-none h-9 text-xs sm:text-sm font-bold px-3 sm:px-4 rounded-xl border border-emerald-500/60 bg-emerald-950/70 text-emerald-300 hover:bg-emerald-900/80 transition whitespace-nowrap shrink-0 shadow-sm';
       } else {
         btn.textContent = 'ミュート中';
-        btn.className = 'inline-flex items-center justify-center leading-none h-9 text-sm font-bold px-4 rounded-xl border border-slate-600 bg-slate-800 text-slate-400 hover:bg-slate-700 transition whitespace-nowrap shrink-0 shadow-sm';
+        btn.className = 'w-full sm:w-auto inline-flex items-center justify-center leading-none h-9 text-xs sm:text-sm font-bold px-3 sm:px-4 rounded-xl border border-slate-600 bg-slate-800 text-slate-400 hover:bg-slate-700 transition whitespace-nowrap shrink-0 shadow-sm';
       }
     }
 
@@ -1447,8 +1447,12 @@
       }
     });
 
+    function getBoardPad(size) {
+      return size < 520 ? 24 : CANVAS_PAD;
+    }
+
     function worldToScreen(x, y, size) {
-      const pad = CANVAS_PAD;
+      const pad = getBoardPad(size);
       const plot = size - pad * 2;
       const span = boardBound * 2;
       return {
@@ -1458,7 +1462,7 @@
     }
 
     function drawSingleLineOnCanvas(line, size, strokeStyle, lineWidth, dashed = false, targetCtx = ctx) {
-      const pad = CANVAS_PAD;
+      const pad = getBoardPad(size);
       const plot = size - pad * 2;
       const pts = [];
       const bounds = [-boardBound, boardBound];
@@ -1611,7 +1615,8 @@
 
     function drawBoardOnTarget(targetCanvas, targetCtx, size, includePreview = false) {
       if (!targetCanvas || !targetCtx) return;
-      const pad = CANVAS_PAD;
+      const isCompact = size < 520;
+      const pad = getBoardPad(size);
       const plot = size - pad * 2;
 
       targetCtx.clearRect(0, 0, size, size);
@@ -1653,10 +1658,11 @@
 
       const ox = worldToScreen(0, 0, size).sx;
       const oy = worldToScreen(0, 0, size).sy;
-      const arrowLen = 9;
-      const arrowHalfW = 5;
-      const xAxisTip = pad + plot + 16;
-      const yAxisTip = pad - 16;
+      const arrowLen = isCompact ? 7 : 9;
+      const arrowHalfW = isCompact ? 4 : 5;
+      const tipOffset = isCompact ? 9 : 16;
+      const xAxisTip = pad + plot + tipOffset;
+      const yAxisTip = pad - tipOffset;
 
       targetCtx.strokeStyle = '#334155';
       targetCtx.lineWidth = 1.8;
@@ -1680,16 +1686,19 @@
       targetCtx.closePath();
       targetCtx.fill();
 
-      // 軸ラベル（さらに大きめ・外側配置）
+      // 軸ラベル（スマホは小さめ・PCは大きめ）
+      const axisFontPx = isCompact ? 14 : 22;
+      const labelGapX = isCompact ? 5 : 10;
+      const labelGapY = isCompact ? 3 : 8;
       targetCtx.fillStyle = '#0f172a';
-      targetCtx.font = '800 22px Inter, sans-serif';
+      targetCtx.font = `800 ${axisFontPx}px Inter, sans-serif`;
       targetCtx.textAlign = 'left';
       targetCtx.textBaseline = 'middle';
-      targetCtx.fillText('x', xAxisTip + 10, oy);
+      targetCtx.fillText('x', xAxisTip + labelGapX, oy);
 
       targetCtx.textAlign = 'center';
       targetCtx.textBaseline = 'bottom';
-      targetCtx.fillText('y', ox, yAxisTip - 8);
+      targetCtx.fillText('y', ox, yAxisTip - labelGapY);
 
       // 原点ラベル（O）
       const originLabelX = ox - 11;
