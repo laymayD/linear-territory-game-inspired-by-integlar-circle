@@ -587,6 +587,23 @@
           <div id="preview-warning" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 bg-red-600/95 text-white text-xs font-bold px-4 py-1.5 rounded-full shadow-lg border border-red-300 pointer-events-none whitespace-nowrap">
           </div>
         </div>
+
+        <!-- スマホ版のみ表示：山札・ターン数・残り時間（盤面の直下） -->
+        <div id="mobile-deck-timer-bar" class="flex md:hidden items-center justify-between gap-2 mt-1.5 mb-0.5 px-2.5 py-2 bg-slate-800/90 border border-slate-700 rounded-xl shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-12 rounded-md card-back deck-stack flex items-center justify-center shrink-0">
+              <span id="deck-count-mobile" class="bg-slate-950/85 text-white text-xs font-mono-math font-bold px-1.5 py-0.5 rounded">40</span>
+            </div>
+            <div class="leading-tight min-w-0">
+              <div class="text-[10px] font-bold text-slate-400 uppercase">山札 (裏向き)</div>
+              <div id="turn-indicator-mobile" class="text-xs font-extrabold text-amber-300 mt-0.5">ターン 1 / 8</div>
+              <div id="turn-player-badge-mobile" class="text-[11px] font-bold mt-0.5 text-red-400 truncate">P1 (赤) のターン</div>
+            </div>
+          </div>
+          <div id="turn-timer-badge-mobile" class="hidden text-xs font-mono-math font-extrabold px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-500/40 text-emerald-300 shrink-0">
+            残り --秒
+          </div>
+        </div>
       </div>
 
       <!-- 【コントロール・手札・山札エリア】スマホは下部に展開、PCは右カラム3段構成 -->
@@ -606,8 +623,8 @@
           </div>
         </div>
 
-        <!-- 山札・ターン数・スコア（スマホ: 自分の手札より上 / PC: 2段目） -->
-        <div class="order-3 md:order-2 bg-slate-800/90 border border-slate-700 rounded-xl px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 shrink-0 flex-wrap">
+        <!-- 山札・ターン数・スコア（PC: 2段目 / スマホは盤面直下の #mobile-deck-timer-bar を使用） -->
+        <div class="hidden md:flex md:order-2 bg-slate-800/90 border border-slate-700 rounded-xl px-3 sm:px-4 py-2.5 items-center justify-between gap-2 shrink-0 flex-wrap">
           <!-- 山札（裏向き） -->
           <div class="flex items-center gap-2.5 sm:gap-3">
             <div class="w-10 h-14 sm:w-11 sm:h-16 rounded-md card-back deck-stack flex items-center justify-center shrink-0">
@@ -2151,8 +2168,10 @@
         myContainer.appendChild(renderCardElement(card, idx));
       });
 
-      document.getElementById('deck-count').textContent = String(gameState.deck.length);
-      document.getElementById('turn-indicator').textContent = `ターン ${gameState.turnNumber} / ${maxTurns}`;
+      const deckText = String(gameState.deck.length);
+      const turnText = `ターン ${gameState.turnNumber} / ${maxTurns}`;
+      document.getElementById('deck-count').textContent = deckText;
+      document.getElementById('turn-indicator').textContent = turnText;
 
       const turnBadge = document.getElementById('turn-player-badge');
       if (forceResultScreen || gameState.status === 'finished') {
@@ -2177,6 +2196,16 @@
       } else {
         turnBadge.textContent = `P${gameState.currentPlayer} (${gameState.currentPlayer === 1 ? '赤' : '青'}) のターン`;
         turnBadge.className = `text-[11px] font-bold mt-0.5 ${gameState.currentPlayer === 1 ? 'text-red-400' : 'text-blue-400'}`;
+      }
+
+      const elDeckMobile = document.getElementById('deck-count-mobile');
+      const elTurnMobile = document.getElementById('turn-indicator-mobile');
+      const elTurnPlayerMobile = document.getElementById('turn-player-badge-mobile');
+      if (elDeckMobile) elDeckMobile.textContent = deckText;
+      if (elTurnMobile) elTurnMobile.textContent = turnText;
+      if (elTurnPlayerMobile) {
+        elTurnPlayerMobile.textContent = turnBadge.textContent;
+        elTurnPlayerMobile.className = `${turnBadge.className} truncate`;
       }
 
       const score1 = gameState.territories.filter(t => t.owner === 1).reduce((s, t) => s + t.area, 0);
@@ -2347,6 +2376,24 @@
       onlineTimerInterval = setInterval(tick, 1000);
     }
 
+    function syncMobileTurnTimerBadge(text, className, hidden) {
+      const mobileBadge = document.getElementById('turn-timer-badge-mobile');
+      if (!mobileBadge) return;
+      if (hidden) {
+        mobileBadge.classList.add('hidden');
+        return;
+      }
+      mobileBadge.textContent = text;
+      mobileBadge.className = `text-xs font-mono-math font-extrabold px-2.5 py-1.5 rounded-lg bg-slate-900 border shrink-0 ${
+        className.includes('text-rose-400')
+          ? 'border-rose-500/50 text-rose-400'
+          : className.includes('text-slate-400')
+            ? 'border-slate-600 text-slate-400'
+            : 'border-emerald-500/40 text-emerald-300'
+      }`;
+      mobileBadge.classList.remove('hidden');
+    }
+
     function updateTurnTimerBadge() {
       const badge = document.getElementById('turn-timer-badge');
       if (!badge) return;
@@ -2354,6 +2401,7 @@
       if (mode === 'online') {
         if (forceResultScreen || gameState.status !== 'playing' || onlineTurnTimeLimitSec <= 0 || !onlineTurnStartedAt) {
           badge.classList.add('hidden');
+          syncMobileTurnTimerBadge('', '', true);
           return;
         }
         const rem = getOnlineRemainingSec();
@@ -2362,12 +2410,14 @@
           rem <= 10 ? 'text-rose-400' : 'text-emerald-300'
         }`;
         badge.classList.remove('hidden');
+        syncMobileTurnTimerBadge(badge.textContent, badge.className, false);
         return;
       }
 
       const isTimerActiveMode = (mode === 'cpu' || mode === 'local') && turnTimeLimitSec > 0;
       if (!isTimerActiveMode || forceResultScreen || gameState.status !== 'playing') {
         badge.classList.add('hidden');
+        syncMobileTurnTimerBadge('', '', true);
         return;
       }
 
@@ -2375,6 +2425,7 @@
         badge.textContent = 'CPU思考中（タイマー停止）';
         badge.className = 'text-[11px] font-mono-math font-bold mt-0.5 text-slate-400';
         badge.classList.remove('hidden');
+        syncMobileTurnTimerBadge(badge.textContent, badge.className, false);
         return;
       }
 
@@ -2383,6 +2434,7 @@
         remainingTurnSec <= 10 ? 'text-rose-400' : 'text-emerald-300'
       }`;
       badge.classList.remove('hidden');
+      syncMobileTurnTimerBadge(badge.textContent, badge.className, false);
     }
 
     function passTurnAndAdvance(owner, reasonToast = '') {
