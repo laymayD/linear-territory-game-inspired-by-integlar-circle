@@ -536,7 +536,7 @@
     <div class="flex-1 flex flex-col md:flex-row w-full md:h-full md:overflow-hidden min-h-0">
 
       <!-- 【xy平面】スマホは画面上部に大きく表示、PCは左カラム -->
-      <div class="order-1 w-full md:flex-1 md:w-auto h-[54dvh] min-h-[300px] md:h-full bg-slate-950 border-b md:border-b-0 md:border-r border-slate-700/80 flex flex-col p-2 md:p-1.5 relative shrink-0 min-w-0">
+      <div class="order-1 w-full md:flex-1 md:w-auto h-[66dvh] sm:h-[54dvh] min-h-[360px] md:h-full bg-slate-950 border-b md:border-b-0 md:border-r border-slate-700/80 flex flex-col p-1.5 sm:p-2 md:p-1.5 relative shrink-0 min-w-0">
         <div class="min-h-12 sm:h-12 flex items-center justify-between gap-2 mb-1.5 px-1 shrink-0 min-w-0 flex-wrap">
           <div class="flex items-center gap-1.5 shrink-0">
             <span id="badge-mode" class="text-xs font-bold px-2.5 py-1 rounded-md bg-slate-800 border border-slate-600 text-slate-300">LOCAL</span>
@@ -1425,9 +1425,13 @@
     function resizeCanvas() {
       const rect = elCanvasWrapper.getBoundingClientRect();
       const isPC = window.innerWidth >= 768;
-      const wrapperMax = Math.floor(Math.min(rect.width, rect.height) - 4);
+      const wrapperMax = Math.floor(Math.min(rect.width, rect.height) - 2);
+      const mobileTarget = Math.floor(Math.max(rect.width - 4, wrapperMax));
       const pcTarget = Math.floor(window.innerHeight * 0.9);
-      const drawSize = Math.max(180, isPC ? Math.min(wrapperMax, pcTarget) : wrapperMax);
+      const drawSize = Math.max(
+        180,
+        isPC ? Math.min(wrapperMax, pcTarget) : Math.min(mobileTarget, Math.floor(window.innerWidth - 12))
+      );
       const dpr = window.devicePixelRatio || 1;
       elCanvas.style.width = `${drawSize}px`;
       elCanvas.style.height = `${drawSize}px`;
@@ -1448,7 +1452,7 @@
     });
 
     function getBoardPad(size) {
-      return size < 520 ? 24 : CANVAS_PAD;
+      return size < 520 ? 18 : CANVAS_PAD;
     }
 
     function worldToScreen(x, y, size) {
@@ -1658,11 +1662,11 @@
 
       const ox = worldToScreen(0, 0, size).sx;
       const oy = worldToScreen(0, 0, size).sy;
-      const arrowLen = isCompact ? 7 : 9;
-      const arrowHalfW = isCompact ? 4 : 5;
-      const tipOffset = isCompact ? 9 : 16;
-      const xAxisTip = pad + plot + tipOffset;
-      const yAxisTip = pad - tipOffset;
+      const arrowLen = isCompact ? 6 : 9;
+      const arrowHalfW = isCompact ? 3.5 : 5;
+      const tipOffset = isCompact ? 7 : 16;
+      const xAxisTip = Math.min(size - 14, pad + plot + tipOffset);
+      const yAxisTip = Math.max(14, pad - tipOffset);
 
       targetCtx.strokeStyle = '#334155';
       targetCtx.lineWidth = 1.8;
