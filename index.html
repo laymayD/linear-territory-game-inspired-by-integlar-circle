@@ -565,15 +565,15 @@
           </div>
         </div>
 
-        <!-- スマホ版のみ表示：獲得面積バー（通知音ON/終了の直下・盤面の直上） -->
-        <div id="mobile-score-bar" class="flex md:hidden items-center gap-2 mt-0.5 mb-1.5 px-0.5 w-full shrink-0">
-          <div class="flex-1 bg-red-950/60 border border-red-500/50 rounded-xl px-3 py-2 flex items-center justify-between">
-            <span class="text-xs font-bold text-red-300">P1 (赤) 面積</span>
-            <span id="score-p1-mobile" class="font-mono-math text-lg sm:text-xl font-extrabold text-red-400 leading-none">0.00</span>
+       <!-- スマホ版のみ表示：獲得面積バー（通知音ON/終了の直下・盤面の直上） -->
+        <div id="mobile-score-bar" class="grid grid-cols-2 md:hidden gap-2 mt-1 mb-2 px-0.5 w-full shrink-0">
+          <div class="bg-red-950/75 border-2 border-red-500/70 rounded-2xl px-3.5 py-2.5 min-h-[3.5rem] flex items-center justify-between gap-2 shadow-md">
+            <span class="text-sm font-extrabold text-red-200 leading-tight">P1 (赤) 面積</span>
+            <span id="score-p1-mobile" class="font-mono-math text-2xl font-extrabold text-red-300 leading-none tracking-tight">0.00</span>
           </div>
-          <div class="flex-1 bg-blue-950/60 border border-blue-500/50 rounded-xl px-3 py-2 flex items-center justify-between">
-            <span class="text-xs font-bold text-blue-300">P2 (青) 面積</span>
-            <span id="score-p2-mobile" class="font-mono-math text-lg sm:text-xl font-extrabold text-blue-400 leading-none">0.00</span>
+          <div class="bg-blue-950/75 border-2 border-blue-500/70 rounded-2xl px-3.5 py-2.5 min-h-[3.5rem] flex items-center justify-between gap-2 shadow-md">
+            <span class="text-sm font-extrabold text-blue-200 leading-tight">P2 (青) 面積</span>
+            <span id="score-p2-mobile" class="font-mono-math text-2xl font-extrabold text-blue-300 leading-none tracking-tight">0.00</span>
           </div>
         </div>
 
