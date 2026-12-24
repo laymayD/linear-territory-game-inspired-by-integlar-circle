@@ -565,13 +565,13 @@
           </div>
         </div>
 
-        <!-- スマホ版のみ表示：獲得面積バー（盤面の直上） -->
-        <div class="grid grid-cols-2 gap-1.5 mb-1.5 px-0.5 md:hidden shrink-0">
-          <div class="bg-red-950/60 border border-red-500/50 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+        <!-- スマホ版のみ表示：獲得面積バー（通知音ON/終了の直下・盤面の直上） -->
+        <div id="mobile-score-bar" class="flex md:hidden items-center gap-1.5 mt-0.5 mb-1.5 px-0.5 w-full shrink-0">
+          <div class="flex-1 bg-red-950/60 border border-red-500/50 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
             <span class="text-[11px] font-bold text-red-300">P1 (赤) 面積</span>
             <span id="score-p1-mobile" class="font-mono-math text-sm font-extrabold text-red-400">0.00</span>
           </div>
-          <div class="bg-blue-950/60 border border-blue-500/50 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+          <div class="flex-1 bg-blue-950/60 border border-blue-500/50 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
             <span class="text-[11px] font-bold text-blue-300">P2 (青) 面積</span>
             <span id="score-p2-mobile" class="font-mono-math text-sm font-extrabold text-blue-400">0.00</span>
           </div>
