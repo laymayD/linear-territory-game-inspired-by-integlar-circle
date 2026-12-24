@@ -589,7 +589,7 @@
         </div>
 
         <!-- スマホ版のみ表示：山札・ターン数・残り時間（盤面の直下） -->
-        <div id="mobile-deck-timer-bar" class="flex md:hidden items-center justify-between gap-2 mt-1.5 mb-0.5 px-2.5 py-2 bg-slate-800/90 border border-slate-700 rounded-xl shrink-0">
+        <div id="mobile-deck-timer-bar" class="flex md:hidden items-center justify-between gap-2.5 mt-1.5 mb-1 px-3 py-2 bg-slate-800/95 border border-slate-600/90 rounded-xl shadow-md shrink-0">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-9 h-12 rounded-md card-back deck-stack flex items-center justify-center shrink-0">
               <span id="deck-count-mobile" class="bg-slate-950/85 text-white text-xs font-mono-math font-bold px-1.5 py-0.5 rounded">40</span>
@@ -600,7 +600,7 @@
               <div id="turn-player-badge-mobile" class="text-[11px] font-bold mt-0.5 text-red-400 truncate">P1 (赤) のターン</div>
             </div>
           </div>
-          <div id="turn-timer-badge-mobile" class="hidden text-xs font-mono-math font-extrabold px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-500/40 text-emerald-300 shrink-0">
+          <div id="turn-timer-badge-mobile" class="hidden text-sm font-mono-math font-extrabold px-3 py-1.5 rounded-lg bg-slate-950 border border-emerald-400/60 text-emerald-300 whitespace-nowrap shrink-0">
             残り --秒
           </div>
         </div>
@@ -2384,12 +2384,12 @@
         return;
       }
       mobileBadge.textContent = text;
-      mobileBadge.className = `text-xs font-mono-math font-extrabold px-2.5 py-1.5 rounded-lg bg-slate-900 border shrink-0 ${
+      mobileBadge.className = `text-sm font-mono-math font-extrabold px-3 py-1.5 rounded-lg bg-slate-950 border whitespace-nowrap shrink-0 ${
         className.includes('text-rose-400')
-          ? 'border-rose-500/50 text-rose-400'
+          ? 'border-rose-500/60 text-rose-400'
           : className.includes('text-slate-400')
             ? 'border-slate-600 text-slate-400'
-            : 'border-emerald-500/40 text-emerald-300'
+            : 'border-emerald-400/60 text-emerald-300'
       }`;
       mobileBadge.classList.remove('hidden');
     }
