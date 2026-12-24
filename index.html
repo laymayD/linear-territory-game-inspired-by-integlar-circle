@@ -397,6 +397,10 @@
             class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 px-4 rounded-xl border border-slate-500 transition">
             デフォルトの盤面のまま対戦
           </button>
+          <button id="btn-back-board-size-confirm" type="button"
+            class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-2.5 px-4 rounded-xl border border-slate-600 transition">
+            戻る
+          </button>
         </div>
       </div>
     </div>
@@ -3574,8 +3578,7 @@
           return;
         }
         if (!document.getElementById('board-size-confirm-modal')?.classList.contains('hidden')) {
-          pendingMatchMode = null;
-          document.getElementById('board-size-confirm-modal')?.classList.add('hidden');
+          backToTimeLimitModalFromBoardSizeConfirm();
           return;
         }
         if (!document.getElementById('time-limit-modal')?.classList.contains('hidden')) {
@@ -3865,12 +3868,24 @@ function openTurnTimeModal(currentTurns = 8, currentSeconds = 0) {
       startOfflineMatch(targetMode, sec, turns, bound);
     }
 
+    function backToTimeLimitModalFromBoardSizeConfirm() {
+      document.getElementById('board-size-confirm-modal')?.classList.add('hidden');
+      document.getElementById('board-size-modal')?.classList.add('hidden');
+      pendingMaxTurns = clampMaxTurns(pendingMatchTurns ?? selectedCustomMaxTurns);
+      pendingTurnSeconds = Number(pendingMatchTimeLimitSec || 0);
+      syncTurnTimeSelectionUI();
+      document.getElementById('time-limit-modal')?.classList.remove('hidden');
+    }
+
     document.getElementById('btn-board-size-default')?.addEventListener('click', () => {
       proceedWithMatchStart(DEFAULT_BOARD_BOUND);
     });
     document.getElementById('btn-board-size-yes')?.addEventListener('click', () => {
       document.getElementById('board-size-confirm-modal')?.classList.add('hidden');
       document.getElementById('board-size-modal')?.classList.remove('hidden');
+    });
+    document.getElementById('btn-back-board-size-confirm')?.addEventListener('click', () => {
+      backToTimeLimitModalFromBoardSizeConfirm();
     });
     document.getElementById('btn-cancel-board-size')?.addEventListener('click', () => {
       document.getElementById('board-size-modal')?.classList.add('hidden');
